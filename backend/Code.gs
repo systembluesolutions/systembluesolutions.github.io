@@ -16,14 +16,19 @@
  *   2. Deploy > New deployment > Web app
  *        Execute as: Me      Who has access: Anyone
  *   3. Copy the Web app URL into API_URL in index.html.
+ *
+ * Running setup() again is safe: it keeps your data, updates the sheet
+ * headers and (re)creates the monthly selfie clean-up.
  */
 
 const TZ_DEFAULT = 'Asia/Manila';
 const SESSION_DAYS = 30;
+const CONSENT_VERSION = '2026-12';   // change this to ask everyone to agree again
+const PHOTO_KEEP_DAYS = 30;          // selfies older than this are deleted each month
 
 const SHEETS = {
   Employees: ['id', 'name', 'email', 'department', 'role', 'shiftStart', 'shiftEnd', 'breakMin', 'graceMin',
-              'restDays', 'timezone', 'active', 'startDate', 'notes'],
+              'restDays', 'timezone', 'active', 'startDate', 'notes', 'consentAt', 'consentVersion'],
   Logs:      ['logId', 'empId', 'name', 'type', 'at', 'date', 'time', 'location', 'photoId', 'status', 'note',
               'source', 'updatedBy', 'updatedAt'],
   Leaves:    ['leaveId', 'empId', 'name', 'type', 'from', 'to', 'days', 'reason', 'status', 'filedAt',
@@ -65,8 +70,14 @@ function setup() {
   if (me && !p.getProperty('ADMINS')) p.setProperty('ADMINS', me);
   MailApp.getRemainingDailyQuota(); // asks for the email permission now
 
+  // Monthly clean-up: on the 1st of each month, delete selfies older than PHOTO_KEEP_DAYS.
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'monthlyCleanup')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('monthlyCleanup').timeBased().onMonthDay(1).atHour(2).inTimezone(TZ_DEFAULT).create();
+
   Logger.log('Setup done. Data sheet: ' + ss.getUrl());
   Logger.log('Admin: ' + p.getProperty('ADMINS'));
+  Logger.log('Monthly selfie clean-up scheduled (1st of each month, 2 AM Manila time).');
   Logger.log('Next: Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).');
 }
 
@@ -96,6 +107,7 @@ function route_(r) {
   switch (a) {
     case 'logout': props_().deleteProperty('s_' + r.token); return true;
     case 'me': return me_(u);
+    case 'consent': return locked_(() => consent_(u, r.version));
     case 'log': return locked_(() => log_(u, r));
     case 'myAttendance': return myAttendance_(u, r.from, r.to);
     case 'fileLeave': return locked_(() => fileLeave_(u, r));
@@ -204,7 +216,9 @@ function pruneSessions_() {
 /* ============================== Employee actions ============================== */
 
 function me_(u) {
-  const out = { email: u.email, isAdmin: u.isAdmin, emp: u.emp ? pubEmp_(u.emp) : null };
+  const out = { email: u.email, isAdmin: u.isAdmin, emp: u.emp ? pubEmp_(u.emp) : null,
+    consentVersion: CONSENT_VERSION, photoKeepDays: PHOTO_KEEP_DAYS, contact: admins_()[0] || '',
+    consented: !u.emp || u.emp.consentVersion === CONSENT_VERSION };
   if (u.isAdmin) {
     out.counts = {
       pendingLeaves: rows_('Leaves').filter(l => l.status === 'Pending').length,
@@ -244,6 +258,7 @@ function log_(u, r) {
   const emp = u.emp;
   if (!emp) throw new Error('Your admin account has no employee record. Add yourself under Employees to check in.');
   if (TYPES.indexOf(r.type) < 0) throw new Error('Unknown action.');
+  needConsent_(emp);
   const tz = tz_(emp), now = Date.now();
   const cur = currentShift_(rows_('Logs').filter(l => l.empId === emp.id), tz);
   if (NEXT[cur.state].indexOf(r.type) < 0) {
@@ -285,6 +300,7 @@ function myAttendance_(u, from, to) {
 function fileLeave_(u, r) {
   const emp = u.emp;
   if (!emp) throw new Error('No employee record for this account.');
+  needConsent_(emp);
   const lv = cleanLeave_(emp, { type: r.type, from: r.from, to: r.to, reason: r.reason });
   const clash = rows_('Leaves').find(x => x.empId === emp.id && (x.status === 'Pending' || x.status === 'Approved') &&
     x.from <= lv.to && x.to >= lv.from);
@@ -313,7 +329,41 @@ function cancelLeave_(u, id) {
   return me_(u);
 }
 
+function needConsent_(emp) {
+  if (emp.consentVersion !== CONSENT_VERSION) throw new Error('Please read and accept the privacy notice first. Refresh the page to see it.');
+}
+
+function consent_(u, version) {
+  if (!u.emp) throw new Error('No employee record for this account.');
+  if (version !== CONSENT_VERSION) throw new Error('The privacy notice was updated. Refresh the page and read it again.');
+  const emp = rows_('Employees').find(e => e.id === u.emp.id);
+  emp.consentAt = Date.now();
+  emp.consentVersion = CONSENT_VERSION;
+  update_('Employees', emp);
+  u.emp = emp;
+  return me_(u);
+}
+
+/** Runs on the 1st of each month (see setup). Deletes selfies older than PHOTO_KEEP_DAYS. */
+function monthlyCleanup() {
+  const cutoff = Date.now() - PHOTO_KEEP_DAYS * 864e5;
+  let n = 0;
+  locked_(() => {
+    const sh = sh_('Logs'), head = SHEETS.Logs;
+    rows_('Logs').forEach(r => {
+      if (!r.photoId || r.photoId === 'deleted' || num_(r.at) >= cutoff) return;
+      try { DriveApp.getFileById(r.photoId).setTrashed(true); } catch (e) {}
+      r.photoId = 'deleted';
+      sh.getRange(r._row, 1, 1, head.length).setValues([head.map(h => val_(r[h]))]);
+      n++;
+    });
+  });
+  Logger.log('Deleted ' + n + ' selfies older than ' + PHOTO_KEEP_DAYS + ' days.');
+  return n;
+}
+
 function photo_(u, id) {
+  if (!id || id === 'deleted') throw new Error('This photo was deleted.');
   const log = rows_('Logs').find(l => l.photoId === id && id);
   if (!log) throw new Error('Photo not found.');
   if (!u.isAdmin && (!u.emp || log.empId !== u.emp.id)) throw new Error('Not allowed.');
@@ -410,7 +460,7 @@ function adminSetLogStatus_(u, ids, status) {
 function adminDeleteLog_(id) {
   const row = rows_('Logs').find(x => x.logId === id);
   if (!row) throw new Error('Log not found.');
-  if (row.photoId) { try { DriveApp.getFileById(row.photoId).setTrashed(true); } catch (e) {} }
+  if (row.photoId && row.photoId !== 'deleted') { try { DriveApp.getFileById(row.photoId).setTrashed(true); } catch (e) {} }
   sh_('Logs').deleteRow(row._row);
   return true;
 }
