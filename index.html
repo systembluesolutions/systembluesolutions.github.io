@@ -641,18 +641,22 @@
     'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
 
   // ---------------- Time helpers ----------------
-  const fmtTime = d => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const fmtDate = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const fmtLong = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  // Every time on the site is US Eastern. America/New_York switches between EST and EDT by itself.
+  const APP_TZ = 'America/New_York';
+  const tzAbbr = (d = new Date()) => (new Intl.DateTimeFormat('en-US', { timeZone: APP_TZ, timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName') || {}).value || 'ET';
+  const fmtTime = d => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: APP_TZ });
+  const fmtDate = d => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: APP_TZ });
+  const fmtLong = d => new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: APP_TZ });
   const keyToDate = k => new Date(k + 'T12:00:00');
   const fmtKey = k => keyToDate(k).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const fmtKeyShort = k => keyToDate(k).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const localKey = (d = new Date()) => d.toLocaleDateString('en-CA');
+  // With a date: plain date math. Without: today's date in US Eastern.
+  const localKey = d => d ? d.toLocaleDateString('en-CA') : new Date().toLocaleDateString('en-CA', { timeZone: APP_TZ });
   const addDays = (k, n) => { const d = keyToDate(k); d.setDate(d.getDate() + n); return localKey(d); };
   const mondayOf = k => addDays(k, -((keyToDate(k).getDay() + 6) % 7));
   const hm = ms => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
   const hmMin = m => m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '—';
-  const t12 = hhmm => { if (!hhmm) return '—'; const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return fmtTime(d); };
+  const t12 = hhmm => { if (!hhmm) return '—'; const [h, m] = hhmm.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
   const toMin = hhmm => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + m; };
   const isFlex = e => !e.shiftStart;
   const shiftLen = e => { if (isFlex(e)) return 0; let l = toMin(e.shiftEnd) - toMin(e.shiftStart); if (l <= 0) l += 1440; return l; };
@@ -905,12 +909,12 @@
 
   function tick() {
     const now = new Date(), [t, ap] = fmtTime(now).split(' ');
-    $('clock').innerHTML = `${t}<small>${ap}</small>`;
+    $('clock').innerHTML = `${t}<small>${ap} ${tzAbbr(now)}</small>`;
     $('today').textContent = fmtLong(now);
-    $('todayShort').textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-    $('camStamp').innerHTML = `${fmtDate(now)} · ${fmtTime(now)}<br>${esc(geo.short)}`;
+    $('todayShort').textContent = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: APP_TZ }) + ' · ' + tzAbbr(now);
+    $('camStamp').innerHTML = `${fmtDate(now)} · ${fmtTime(now)} ${tzAbbr(now)}<br>${esc(geo.short)}`;
     if (!ME || !ME.emp) return;
-    const h = now.getHours();
+    const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: APP_TZ, hour: 'numeric', hourCycle: 'h23' }).format(now));
     $('greet').textContent = `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}, ${ME.emp.name.split(' ')[0]}`;
     const ok = shiftLogs(), live = ['on', 'break'].includes(uiState());
     const { worked, brk } = totals(ok, live ? Date.now() : (ok.length ? ok[ok.length - 1].at : Date.now()));
@@ -1423,7 +1427,7 @@
     openForm({
       title: e ? `Edit ${e.name}` : 'Add employee',
       values: e ? Object.assign({}, e, { access: e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee', schedType: isFlex(e) ? 'Flexible' : 'Fixed' })
-                : { schedType: 'Flexible', shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'Asia/Manila', access: 'Employee', startDate: localKey(), payoutMethod: '' },
+                : { schedType: 'Flexible', shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'America/New_York', access: 'Employee', startDate: localKey(), payoutMethod: '' },
       fields: [
         { k: 'name', label: 'Full name', required: true, placeholder: 'e.g. Maria Santos' },
         { k: 'id', label: 'Employee ID', placeholder: 'Leave blank for next SBS-###', help: '' },
