@@ -23,16 +23,22 @@
 
 const TZ_DEFAULT = 'Asia/Manila';
 const SESSION_DAYS = 30;
-const CONSENT_VERSION = '2026-12';   // change this to ask everyone to agree again
+const CONSENT_VERSION = '2026-12-2';   // change this to ask everyone to agree again
 const PHOTO_KEEP_DAYS = 30;          // selfies older than this are deleted each month
 
 const SHEETS = {
   Employees: ['id', 'name', 'email', 'department', 'role', 'shiftStart', 'shiftEnd', 'breakMin', 'graceMin',
-              'restDays', 'timezone', 'active', 'startDate', 'notes', 'consentAt', 'consentVersion'],
+              'restDays', 'timezone', 'active', 'startDate', 'notes', 'consentAt', 'consentVersion',
+              'rate', 'payoutMethod', 'payoutDetails', 'payoutUpdatedAt'],
   Logs:      ['logId', 'empId', 'name', 'type', 'at', 'date', 'time', 'location', 'photoId', 'status', 'note',
               'source', 'updatedBy', 'updatedAt'],
   Leaves:    ['leaveId', 'empId', 'name', 'type', 'from', 'to', 'days', 'reason', 'status', 'filedAt',
               'decidedBy', 'decidedAt', 'adminNote'],
+  Corrections: ['corrId', 'empId', 'name', 'date', 'type', 'time', 'logId', 'reason', 'status', 'filedAt',
+              'decidedBy', 'decidedAt', 'adminNote'],
+  Holidays:  ['date', 'name', 'kind'],
+  PayRuns:   ['runId', 'from', 'to', 'payDate', 'status', 'createdAt', 'updatedAt', 'finalizedAt', 'releasedAt', 'totals'],
+  Payslips:  ['runId', 'empId', 'name', 'net', 'data', 'sentAt'],
 };
 const TYPES = ['shift_in', 'break_start', 'break_end', 'shift_out'];
 const TYPE_LABEL = { shift_in: 'Shift In', break_start: 'Start Break', break_end: 'End Break', shift_out: 'Shift Out' };
@@ -113,6 +119,10 @@ function route_(r) {
     case 'fileLeave': return locked_(() => fileLeave_(u, r));
     case 'cancelLeave': return locked_(() => cancelLeave_(u, r.leaveId));
     case 'photo': return photo_(u, r.photoId);
+    case 'savePayout': return locked_(() => savePayout_(u, r.method, r.details));
+    case 'fileCorrection': return locked_(() => fileCorrection_(u, r));
+    case 'cancelCorrection': return locked_(() => cancelReq_(u, 'Corrections', 'corrId', r.corrId));
+    case 'myPayslips': return myPayslips_(u);
   }
   if (!u.isAdmin) throw new Error('Only admins can do that.');
   switch (a) {
@@ -129,6 +139,20 @@ function route_(r) {
     case 'adminEmployees': return rows_('Employees').map(pubEmp_);
     case 'adminSaveEmployee': return locked_(() => adminSaveEmployee_(r.employee, r.originalId));
     case 'adminDeleteEmployee': return locked_(() => adminDeleteEmployee_(r.id));
+    case 'adminRequests': return adminRequests_(r.status);
+    case 'adminDecideCorrection': return locked_(() => adminDecideCorrection_(u, r.corrId, r.status, r.note));
+    case 'adminHolidays': return rows_('Holidays').sort((a, b) => a.date < b.date ? -1 : 1).map(h => ({ date: h.date, name: h.name, kind: h.kind }));
+    case 'adminSaveHoliday': return locked_(() => adminSaveHoliday_(r.holiday, r.originalDate));
+    case 'adminDeleteHoliday': return locked_(() => adminDeleteHoliday_(r.date));
+    case 'adminPayRuns': return adminPayRuns_();
+    case 'adminCreateRun': return locked_(() => adminCreateRun_(r.end));
+    case 'adminPaySettings': return locked_(() => adminPaySettings_(r.anchor));
+    case 'adminRun': return adminRun_(r.runId);
+    case 'adminCalcRun': return locked_(() => calcRun_(r.runId));
+    case 'adminAdjust': return locked_(() => adminAdjust_(r.runId, r.empId, r.adj));
+    case 'adminRunStatus': return locked_(() => adminRunStatus_(u, r.runId, r.status));
+    case 'adminReleaseRun': return locked_(() => adminReleaseRun_(r.runId, r.link));
+    case 'adminDeleteRun': return locked_(() => adminDeleteRun_(r.runId));
   }
   throw new Error('Unknown action: ' + a);
 }
@@ -216,16 +240,19 @@ function pruneSessions_() {
 /* ============================== Employee actions ============================== */
 
 function me_(u) {
-  const out = { email: u.email, isAdmin: u.isAdmin, emp: u.emp ? pubEmp_(u.emp) : null,
+  const out = { email: u.email, isAdmin: u.isAdmin, emp: u.emp ? selfEmp_(u.emp) : null,
     consentVersion: CONSENT_VERSION, photoKeepDays: PHOTO_KEEP_DAYS, contact: admins_()[0] || '',
     consented: !u.emp || u.emp.consentVersion === CONSENT_VERSION };
   if (u.isAdmin) {
     out.counts = {
       pendingLeaves: rows_('Leaves').filter(l => l.status === 'Pending').length,
       pendingLogs: rows_('Logs').filter(l => l.status === 'Pending').length,
+      pendingCorrections: rows_('Corrections').filter(l => l.status === 'Pending').length,
     };
   }
   if (!u.emp) return out;
+  const byFiled = (a, b) => num_(b.filedAt) - num_(a.filedAt);
+  out.corrections = rows_('Corrections').filter(x => x.empId === u.emp.id).sort(byFiled).slice(0, 30).map(pubRow_);
   const emp = u.emp, tz = tz_(emp), today = dateKey_(Date.now(), tz);
   const logs = rows_('Logs').filter(l => l.empId === emp.id);
   const leaves = rows_('Leaves').filter(l => l.empId === emp.id);
@@ -542,7 +569,14 @@ function adminSaveEmployee_(e, originalId) {
     breakMin: clampNum_(e.breakMin, 0, 240, 60), graceMin: clampNum_(e.graceMin, 0, 120, 5),
     restDays: rest.join(','), timezone: validTz_(e.timezone) ? e.timezone : TZ_DEFAULT,
     active: isNo_(e.active) ? 'No' : 'Yes', startDate: isDate_(e.startDate) ? e.startDate : '', notes: text_(e.notes, 500),
+    rate: Math.max(0, Math.round(num_(e.rate) * 100) / 100),
   });
+  if (e.payoutMethod !== undefined || e.payoutDetails !== undefined) {
+    const pm = cleanPayout_(e.payoutMethod, e.payoutDetails, true);
+    if (pm.method !== (row.payoutMethod || '') || pm.details !== (row.payoutDetails || '')) {
+      row.payoutMethod = pm.method; row.payoutDetails = pm.details; row.payoutUpdatedAt = pm.details ? Date.now() : '';
+    }
+  }
   if (existing) {
     update_('Employees', row);
     if (originalId !== id || existing.name !== name) renameInLogs_(originalId, id, name);
@@ -574,7 +608,7 @@ function adminDeleteEmployee_(id) {
 
 function daySummaries_(emp, logs, leaves, from, to) {
   const tz = tz_(emp), now = Date.now(), today = dateKey_(now, tz);
-  const rest = restDays_(emp.restDays), grace = num_(emp.graceMin);
+  const rest = restDays_(emp.restDays), grace = num_(emp.graceMin), hols = holidays_();
   const by = {};
   logs.forEach(l => { if (l.status !== 'Rejected') (by[l.date] = by[l.date] || []).push(l); });
   const out = [];
@@ -582,8 +616,9 @@ function daySummaries_(emp, logs, leaves, from, to) {
     const ls = (by[d] || []).sort((a, b) => num_(a.at) - num_(b.at));
     const lv = leaves.find(x => x.status === 'Approved' && x.from <= d && x.to >= d);
     const pendLv = leaves.find(x => x.status === 'Pending' && x.from <= d && x.to >= d);
-    const isRest = rest.indexOf(weekday_(d)) >= 0;
+    const isRest = rest.indexOf(weekday_(d)) >= 0, hol = hols[d];
     const s = { date: d, dow: DOW[weekday_(d)], rest: isRest, leave: lv ? lv.type : '', leavePending: !!pendLv,
+                holiday: hol ? hol.name : '', holidayKind: hol ? hol.kind : '',
                 code: '', in: '', out: '', workedMin: 0, breakMin: 0, lateMin: 0, earlyMin: 0, logs: ls.length };
     if (ls.length) {
       const first = ls.find(l => l.type === 'shift_in');
@@ -595,7 +630,7 @@ function daySummaries_(emp, logs, leaves, from, to) {
       s.in = first ? fmtTime_(num_(first.at), tz) : '';
       s.out = last ? fmtTime_(num_(last.at), tz) : '';
       const sched = schedule_(emp, d);
-      if (!isRest) {
+      if (!isRest && !hol) {
         if (first) s.lateMin = Math.max(0, Math.round((num_(first.at) - sched.start) / 6e4));
         if (last) s.earlyMin = Math.max(0, Math.round((sched.end - num_(last.at)) / 6e4));
       }
@@ -605,6 +640,7 @@ function daySummaries_(emp, logs, leaves, from, to) {
       if (!late) s.lateMin = 0;
     } else if (lv) s.code = 'LV';
     else if (isRest) s.code = 'R';
+    else if (hol) s.code = 'H';
     else if (emp.startDate && d < emp.startDate) s.code = '-';
     else if (d > today) s.code = 'S';
     else if (d === today) s.code = now < schedule_(emp, d).end ? 'NY' : 'A';
@@ -652,10 +688,13 @@ function cleanLeave_(emp, L) {
 function pubEmp_(e) {
   const out = {};
   SHEETS.Employees.forEach(k => out[k] = e[k]);
-  out.breakMin = num_(e.breakMin); out.graceMin = num_(e.graceMin);
+  out.breakMin = num_(e.breakMin); out.graceMin = num_(e.graceMin); out.rate = num_(e.rate); out.payoutUpdatedAt = num_(e.payoutUpdatedAt);
   out.timezone = tz_(e);
   return out;
 }
+/** What an employee sees about themselves: everything except the admin-only notes. */
+function selfEmp_(e) { const o = pubEmp_(e); delete o.notes; return o; }
+function pubRow_(r) { const o = Object.assign({}, r); delete o._row; return o; }
 function pubLog_(l) {
   const out = {};
   SHEETS.Logs.forEach(k => out[k] = l[k]);
@@ -739,4 +778,355 @@ function checkRange_(from, to, max) {
   if (to < from) throw new Error('The end date is before the start date.');
   const days = (new Date(to + 'T12:00:00Z') - new Date(from + 'T12:00:00Z')) / 864e5;
   if (days > (max || 92)) throw new Error('Pick a range of ' + (max || 92) + ' days or less.');
+}
+
+/* ============================== Requests: attendance corrections ============================== */
+
+
+function fileCorrection_(u, r) {
+  const emp = u.emp;
+  if (!emp) throw new Error('No employee record for this account.');
+  needConsent_(emp);
+  if (!isDate_(r.date)) throw new Error('Pick the date to correct.');
+  if (TYPES.indexOf(r.type) < 0) throw new Error('Pick which log to correct.');
+  if (!/^\d{2}:\d{2}$/.test(String(r.time || ''))) throw new Error('Enter the correct time.');
+  const reason = text_(r.reason, 500);
+  if (!reason) throw new Error('Say what happened.');
+  let logId = '';
+  if (r.logId) {
+    const log = rows_('Logs').find(l => l.logId === r.logId && l.empId === emp.id);
+    if (!log) throw new Error('That log wasn’t found.');
+    logId = log.logId;
+  }
+  append_('Corrections', { corrId: newId_('C'), empId: emp.id, name: emp.name, date: r.date, type: r.type, time: r.time,
+    logId: logId, reason: reason, status: 'Pending', filedAt: Date.now(), decidedBy: '', decidedAt: '', adminNote: '' });
+  notifyAdmins_('Attendance correction: ' + emp.name + ' (' + r.date + ')',
+    esc_(emp.name) + ' asked to ' + (logId ? 'change' : 'add') + ' a ' + esc_(TYPE_LABEL[r.type]) + ' at ' + r.time +
+    ' on ' + r.date + '.<br><br>Reason: ' + esc_(reason));
+  return me_(u);
+}
+
+function cancelReq_(u, sheet, key, id) {
+  const row = rows_(sheet).find(x => x[key] === id);
+  if (!row || !u.emp || row.empId !== u.emp.id) throw new Error('Request not found.');
+  if (row.status !== 'Pending') throw new Error('Only pending requests can be cancelled.');
+  row.status = 'Cancelled';
+  update_(sheet, row);
+  return me_(u);
+}
+
+function adminRequests_(status) {
+  return rows_('Corrections').filter(x => !status || x.status === status)
+    .sort((a, b) => num_(b.filedAt) - num_(a.filedAt)).slice(0, 500).map(pubRow_);
+}
+
+
+function adminDecideCorrection_(u, id, status, note) {
+  if (['Approved', 'Rejected', 'Pending'].indexOf(status) < 0) throw new Error('Bad status.');
+  const row = rows_('Corrections').find(x => x.corrId === id);
+  if (!row) throw new Error('Request not found.');
+  if (status === 'Approved' && row.status !== 'Approved') {
+    const existing = row.logId ? rows_('Logs').find(l => l.logId === row.logId) : null;
+    const saved = adminSaveLog_(u, { logId: existing ? existing.logId : '', empId: row.empId, type: row.type, date: row.date,
+      time: row.time, status: 'Approved', location: existing ? existing.location : '',
+      note: 'Correction approved: ' + row.reason });
+    if (!existing) {
+      const log = rows_('Logs').find(l => l.logId === saved.logId);
+      log.source = 'Correction';
+      update_('Logs', log);
+    }
+  }
+  Object.assign(row, { status: status, adminNote: text_(note, 500), decidedBy: u.email, decidedAt: Date.now() });
+  update_('Corrections', row);
+  tellEmployee_(row.empId, 'Your attendance correction was ' + status.toLowerCase(),
+    'Your request to ' + (row.logId ? 'change' : 'add') + ' a ' + esc_(TYPE_LABEL[row.type]) + ' at ' + row.time + ' on ' +
+    row.date + ' was <b>' + status.toLowerCase() + '</b>.' + (row.adminNote ? '<br><br>Note: ' + esc_(row.adminNote) : ''), status);
+  return pubRow_(row);
+}
+
+function notifyAdmins_(subject, html, page) {
+  try {
+    MailApp.sendEmail({ to: admins_().join(','), name: 'SBS Check-In', subject: subject,
+      htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px">' + html + '<br><br>Open SBS Check-In → ' + (page || 'Attendance Corrections') + ' to review it.</div>' });
+  } catch (e) {}
+}
+function tellEmployee_(empId, subject, html, status) {
+  if (status === 'Pending') return;
+  const emp = rows_('Employees').find(e => e.id === empId);
+  if (!emp || !emp.email) return;
+  try {
+    MailApp.sendEmail({ to: emp.email, name: 'SBS Check-In', subject: subject,
+      htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px">Hi ' + esc_(emp.name.split(' ')[0]) + ',<br><br>' + html + '</div>' });
+  } catch (e) {}
+}
+
+/* ============================== Holidays ============================== */
+
+let HOL_ = null;
+function holidays_() {
+  if (!HOL_) { HOL_ = {}; rows_('Holidays').forEach(h => { HOL_[h.date] = { name: h.name, kind: h.kind === 'Special' ? 'Special' : 'Regular' }; }); }
+  return HOL_;
+}
+function adminSaveHoliday_(h, originalDate) {
+  h = h || {};
+  if (!isDate_(h.date)) throw new Error('Pick the holiday date.');
+  const name = text_(h.name, 120);
+  if (!name) throw new Error('Enter the holiday name.');
+  const kind = h.kind === 'Special' ? 'Special' : 'Regular';
+  const all = rows_('Holidays');
+  const existing = originalDate ? all.find(x => x.date === originalDate) : null;
+  if (all.some(x => x !== existing && x.date === h.date)) throw new Error('There is already a holiday on ' + h.date + '.');
+  const row = Object.assign(existing || {}, { date: h.date, name: name, kind: kind });
+  if (existing) update_('Holidays', row); else append_('Holidays', row);
+  HOL_ = null;
+  return { date: row.date, name: row.name, kind: row.kind };
+}
+function adminDeleteHoliday_(date) {
+  const row = rows_('Holidays').find(x => x.date === date);
+  if (!row) throw new Error('Holiday not found.');
+  sh_('Holidays').deleteRow(row._row);
+  HOL_ = null;
+  return true;
+}
+
+/* ============================== Payout details ============================== */
+
+function cleanPayout_(method, details, allowEmpty) {
+  method = String(method || '').trim();
+  details = text_(details, 300);
+  if (!details && allowEmpty) return { method: '', details: '' };
+  if (['Wise', 'Stripe'].indexOf(method) < 0) throw new Error('Pick Wise or Stripe.');
+  if (!details) throw new Error('Enter your ' + method + ' link or the email on your ' + method + ' account.');
+  const isUrl = /^https:\/\/[^\s<>"']+$/i.test(details), isEmail = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(details);
+  if (!isUrl && !isEmail) throw new Error('Enter a link that starts with https:// or an email address.');
+  return { method: method, details: details };
+}
+
+function savePayout_(u, method, details) {
+  if (!u.emp) throw new Error('No employee record for this account.');
+  needConsent_(u.emp);
+  const pm = cleanPayout_(method, details, false);
+  const emp = rows_('Employees').find(e => e.id === u.emp.id);
+  const before = emp.payoutMethod ? emp.payoutMethod + ': ' + emp.payoutDetails : 'none';
+  emp.payoutMethod = pm.method; emp.payoutDetails = pm.details; emp.payoutUpdatedAt = Date.now();
+  update_('Employees', emp);
+  u.emp = emp;
+  notifyAdmins_('Payout details changed: ' + emp.name,
+    esc_(emp.name) + ' (' + esc_(emp.id) + ') changed their payout details.<br><br>Before: ' + esc_(before) +
+    '<br>Now: ' + esc_(pm.method + ': ' + pm.details) +
+    '<br><br>If you didn’t expect this, check with them before the next payout.', 'Employees');
+  return me_(u);
+}
+
+/* ============================== Payroll (hourly contractors, USD, biweekly Friday cutoff) ============================== */
+
+const CURRENCY = 'USD';
+const DEFAULT_ANCHOR = '2026-12-25'; // a cutoff Friday; periods are the 14 days ending on it, then every 2 weeks
+const PAY_DELAY_DAYS = 7;            // payday is the Friday one week after the cutoff
+
+function anchor_() { const a = props_().getProperty('PAY_ANCHOR'); return isDate_(a) ? a : DEFAULT_ANCHOR; }
+function adminPaySettings_(anchor) {
+  if (anchor !== undefined) {
+    if (!isDate_(anchor) || weekday_(anchor) !== 5) throw new Error('Pick a Friday as the cutoff date.');
+    if (rows_('PayRuns').some(r => !isCutoff_(r.to, anchor))) throw new Error('Existing pay runs use the current schedule. Delete the drafts first, or keep the current cutoff Friday.');
+    props_().setProperty('PAY_ANCHOR', anchor);
+  }
+  return { anchor: anchor_(), currency: CURRENCY };
+}
+function isCutoff_(d, anchor) {
+  const diff = Math.round((new Date(d + 'T12:00:00Z') - new Date((anchor || anchor_()) + 'T12:00:00Z')) / 864e5);
+  return diff % 14 === 0;
+}
+/** Cutoff Fridays around today: the current open period's end, plus past ones. */
+function cutoffList_() {
+  const today = dateKey_(Date.now(), TZ_DEFAULT), a = anchor_();
+  const diff = Math.round((new Date(today + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+  const next = addDays_(a, Math.ceil(diff / 14) * 14);
+  const out = [];
+  for (let i = -1; i < 12; i++) out.push(addDays_(next, -14 * i));
+  return { current: next, list: out };
+}
+
+function adminPayRuns_() {
+  const runs = rows_('PayRuns').sort((a, b) => a.to < b.to ? 1 : -1).map(r => {
+    const o = pubRow_(r); o.totals = r.totals ? JSON.parse(r.totals) : null; return o;
+  });
+  const c = cutoffList_();
+  return { runs: runs, anchor: anchor_(), currency: CURRENCY, current: c.current, cutoffs: c.list, payDelay: PAY_DELAY_DAYS };
+}
+
+function adminCreateRun_(end) {
+  if (!isDate_(end) || !isCutoff_(end)) throw new Error('Pick one of the cutoff Fridays.');
+  const runId = end;
+  if (!rows_('PayRuns').some(r => r.runId === runId)) {
+    append_('PayRuns', { runId: runId, from: addDays_(end, -13), to: end, payDate: addDays_(end, PAY_DELAY_DAYS), status: 'Draft',
+      createdAt: Date.now(), updatedAt: Date.now(), finalizedAt: '', releasedAt: '', totals: '' });
+    calcRun_(runId);
+  }
+  return adminRun_(runId);
+}
+
+function adminRun_(runId) {
+  const run = rows_('PayRuns').find(r => r.runId === runId);
+  if (!run) throw new Error('Pay run not found.');
+  const o = pubRow_(run); o.totals = run.totals ? JSON.parse(run.totals) : null;
+  const emps = {};
+  rows_('Employees').forEach(e => emps[e.id] = e);
+  o.slips = rows_('Payslips').filter(p => p.runId === runId).map(p => {
+    const sl = JSON.parse(p.data), e = emps[sl.empId];
+    // Show the contractor's current payout details until the run is released; after that, keep what was paid to.
+    if (run.status !== 'Released' && e) { sl.payoutMethod = e.payoutMethod || ''; sl.payoutDetails = e.payoutDetails || ''; }
+    sl.sentAt = num_(p.sentAt);
+    return sl;
+  }).sort((a, b) => a.name < b.name ? -1 : 1);
+  return o;
+}
+
+function calcRun_(runId, onlyEmpId, adjOverride) {
+  const run = rows_('PayRuns').find(r => r.runId === runId);
+  if (!run) throw new Error('Pay run not found.');
+  if (run.status !== 'Draft') throw new Error('This pay run is ' + run.status.toLowerCase() + '. Reopen it to make changes.');
+  const old = rows_('Payslips').filter(p => p.runId === runId);
+  const oldAdj = {};
+  old.forEach(p => { try { oldAdj[p.empId] = JSON.parse(p.data).adj; } catch (e) {} });
+  if (onlyEmpId) oldAdj[onlyEmpId] = adjOverride;
+  const logs = rows_('Logs'), leaves = rows_('Leaves');
+  const emps = rows_('Employees').filter(e => !isNo_(e.active) || old.some(p => p.empId === e.id));
+  const slips = emps.map(emp => calcSlip_(emp, run, logs.filter(l => l.empId === emp.id), leaves.filter(l => l.empId === emp.id), oldAdj[emp.id]));
+  const sh = sh_('Payslips');
+  old.sort((a, b) => b._row - a._row).forEach(p => sh.deleteRow(p._row));
+  slips.forEach(sl => append_('Payslips', { runId: runId, empId: sl.empId, name: sl.name, net: sl.net, data: JSON.stringify(sl), sentAt: '' }));
+  const totals = { employees: slips.length, hours: 0, gross: 0, deductions: 0, net: 0, warnings: 0 };
+  slips.forEach(sl => { totals.hours += sl.hours; totals.gross += sl.gross; totals.deductions += sl.totalDeductions; totals.net += sl.net; totals.warnings += sl.warnings.length; });
+  ['hours', 'gross', 'deductions', 'net'].forEach(k => totals[k] = r2_(totals[k]));
+  run.totals = JSON.stringify(totals); run.updatedAt = Date.now();
+  update_('PayRuns', run);
+  return adminRun_(runId);
+}
+
+function calcSlip_(emp, run, logs, leaves, adj) {
+  adj = adj || {};
+  const days = daySummaries_(emp, logs, leaves, run.from, run.to);
+  const rate = num_(emp.rate);
+  const WORKED = ['P', 'L', 'E', 'LE', 'INC', 'ON'];
+  const c = { daysWorked: 0, workedMin: 0, leaveDays: 0, incomplete: 0,
+    pendingLogs: logs.filter(l => l.status === 'Pending' && l.date >= run.from && l.date <= run.to).length };
+  const daily = [];
+  days.forEach(d => {
+    if (d.workedMin > 0 || WORKED.indexOf(d.code) >= 0) {
+      c.daysWorked++; c.workedMin += d.workedMin; if (d.code === 'INC') c.incomplete++;
+      daily.push({ date: d.date, in: d.in, out: d.out, min: d.workedMin });
+    }
+    if (d.code === 'LV') c.leaveDays++;
+  });
+  const hours = r2_(c.workedMin / 60);
+  const earnings = [], deductions = [], warnings = [];
+  if (!rate) warnings.push('No hourly rate set. Add one on the Employees page.');
+  if (!emp.payoutDetails) warnings.push('No payout details yet. Ask them to add their Wise or Stripe link.');
+  if (c.pendingLogs) warnings.push(c.pendingLogs + ' log(s) in this period are still pending validation.');
+  if (c.incomplete) warnings.push(c.incomplete + ' day(s) have no shift out, so those hours stop at the last log.');
+  earnings.push({ label: 'Hours worked (' + hours + 'h × ' + fmtUsd_(rate) + ')', amount: hours * rate });
+  const bonus = Math.max(0, num_(adj.bonus)), reimb = Math.max(0, num_(adj.reimbursement)), other = Math.max(0, num_(adj.deduction));
+  if (bonus) earnings.push({ label: adj.bonusLabel ? text_(adj.bonusLabel, 60) : 'Bonus', amount: bonus });
+  if (reimb) earnings.push({ label: adj.reimbursementLabel ? text_(adj.reimbursementLabel, 60) : 'Reimbursement', amount: reimb });
+  if (other) deductions.push({ label: adj.deductionLabel ? text_(adj.deductionLabel, 60) : 'Deduction', amount: other });
+  const gross = earnings.reduce((t, x) => t + x.amount, 0), ded = deductions.reduce((t, x) => t + x.amount, 0), net = gross - ded;
+  if (net < 0) warnings.push('Net pay is below zero. Check the adjustments.');
+  const R = x => Object.assign(x, { amount: r2_(x.amount) });
+  return {
+    empId: emp.id, name: emp.name, email: emp.email, department: emp.department, rate: rate, currency: CURRENCY, hours: hours,
+    period: { from: run.from, to: run.to, payDate: run.payDate }, counts: c, daily: daily,
+    earnings: earnings.map(R), deductions: deductions.map(R), gross: r2_(gross), totalDeductions: r2_(ded), net: r2_(net),
+    payoutMethod: emp.payoutMethod || '', payoutDetails: emp.payoutDetails || '',
+    adj: { bonus: bonus, bonusLabel: text_(adj.bonusLabel, 60), reimbursement: reimb, reimbursementLabel: text_(adj.reimbursementLabel, 60),
+      deduction: other, deductionLabel: text_(adj.deductionLabel, 60), note: text_(adj.note, 300) },
+    warnings: warnings,
+  };
+}
+
+function r2_(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+function fmtUsd_(n) { return '$' + r2_(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+function adminAdjust_(runId, empId, adj) {
+  if (!rows_('Employees').some(e => e.id === empId)) throw new Error('Employee not found.');
+  return calcRun_(runId, empId, adj || {});
+}
+
+function adminRunStatus_(u, runId, status) {
+  const run = rows_('PayRuns').find(r => r.runId === runId);
+  if (!run) throw new Error('Pay run not found.');
+  if (status === 'Finalized') {
+    if (run.status !== 'Draft') throw new Error('Only a draft can be finalized.');
+    run.status = 'Finalized'; run.finalizedAt = Date.now();
+  } else if (status === 'Draft') {
+    if (run.status === 'Released') throw new Error('Payslips were already released. Add a correction in the next pay run instead.');
+    run.status = 'Draft'; run.finalizedAt = '';
+  } else throw new Error('Bad status.');
+  run.updatedAt = Date.now();
+  update_('PayRuns', run);
+  return adminRun_(runId);
+}
+
+function adminReleaseRun_(runId, link) {
+  const run = rows_('PayRuns').find(r => r.runId === runId);
+  if (!run) throw new Error('Pay run not found.');
+  if (run.status !== 'Finalized') throw new Error('Finalize the pay run before releasing payslips.');
+  const emps = {};
+  rows_('Employees').forEach(e => emps[e.id] = e);
+  let sent = 0, failed = 0;
+  rows_('Payslips').filter(p => p.runId === runId).forEach(p => {
+    const sl = JSON.parse(p.data), e = emps[sl.empId];
+    if (e) { sl.payoutMethod = e.payoutMethod || ''; sl.payoutDetails = e.payoutDetails || ''; } // record where it was paid
+    p.data = JSON.stringify(sl);
+    if (sl.email) {
+      try {
+        MailApp.sendEmail({ to: sl.email, name: 'SBS Payroll', subject: 'Your payslip for ' + run.from + ' to ' + run.to,
+          htmlBody: payslipHtml_(sl, /^https:\/\//.test(String(link || '')) ? link : '') });
+        p.sentAt = Date.now(); sent++;
+      } catch (err) { failed++; }
+    } else failed++;
+    update_('Payslips', p);
+  });
+  run.status = 'Released'; run.releasedAt = Date.now(); run.updatedAt = Date.now();
+  update_('PayRuns', run);
+  const out = adminRun_(runId); out.sent = sent; out.failed = failed;
+  return out;
+}
+
+function adminDeleteRun_(runId) {
+  const run = rows_('PayRuns').find(r => r.runId === runId);
+  if (!run) throw new Error('Pay run not found.');
+  if (run.status !== 'Draft') throw new Error('Only draft pay runs can be deleted.');
+  const sh = sh_('Payslips');
+  rows_('Payslips').filter(p => p.runId === runId).sort((a, b) => b._row - a._row).forEach(p => sh.deleteRow(p._row));
+  sh_('PayRuns').deleteRow(run._row);
+  return true;
+}
+
+function myPayslips_(u) {
+  if (!u.emp) throw new Error('No employee record for this account.');
+  const released = {};
+  rows_('PayRuns').forEach(r => { if (r.status === 'Released') released[r.runId] = r; });
+  return rows_('Payslips').filter(p => p.empId === u.emp.id && released[p.runId])
+    .map(p => { const sl = JSON.parse(p.data); delete sl.warnings; delete sl.adj.note; sl.runId = p.runId; return sl; })
+    .sort((a, b) => a.runId < b.runId ? 1 : -1);
+}
+
+function payslipHtml_(sl, link) {
+  const row = (l, a) => '<tr><td style="padding:4px 0">' + esc_(l) + '</td><td style="padding:4px 0;text-align:right">' + fmtUsd_(a) + '</td></tr>';
+  return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:560px">' +
+    '<p>Hi ' + esc_(sl.name.split(' ')[0]) + ',</p><p>Here is your payslip for <b>' + sl.period.from + ' to ' + sl.period.to + '</b>. Payday is <b>' + sl.period.payDate + '</b>.</p>' +
+    '<div style="border:1px solid #E5E7EB;border-radius:10px;padding:16px">' +
+    '<div style="font-size:12px;color:#6B7280">System Blue Solutions · ' + esc_(sl.empId) + ' · Independent contractor</div>' +
+    '<div style="font-size:13px;color:#6B7280;margin-top:10px">Payout (USD)</div>' +
+    '<div style="font-size:28px;font-weight:bold;color:#0F2557">' + fmtUsd_(sl.net) + '</div>' +
+    '<h4 style="margin:16px 0 4px">Earnings</h4><table style="width:100%;border-collapse:collapse">' +
+    sl.earnings.map(x => row(x.label, x.amount)).join('') + '</table>' +
+    (sl.deductions.length ? '<h4 style="margin:16px 0 4px">Deductions</h4><table style="width:100%;border-collapse:collapse">' +
+      sl.deductions.map(x => row(x.label, x.amount)).join('') + '</table>' : '') +
+    '<table style="width:100%;border-collapse:collapse;margin-top:12px;border-top:1px solid #E5E7EB">' +
+    '<tr><td style="padding:6px 0;font-weight:bold">Total payout</td><td style="padding:6px 0;text-align:right;font-weight:bold">' + fmtUsd_(sl.net) + '</td></tr></table>' +
+    '<div style="font-size:12px;color:#6B7280;margin-top:8px">Paid to: ' + (sl.payoutMethod ? esc_(sl.payoutMethod + ' · ' + sl.payoutDetails) : 'no payout details on file') + '</div></div>' +
+    (link ? '<p>You can also see it anytime in SBS Check-In → My Payroll: <a href="' + esc_(link) + '">' + esc_(link) + '</a></p>' : '') +
+    '<p style="color:#6B7280;font-size:12px">If something looks wrong, reply to your admin before the next cutoff.</p></div>';
 }
