@@ -271,6 +271,13 @@
   .code-in{letter-spacing:10px;font-size:22px!important;text-align:center;font-weight:700}
   .err{color:var(--red);font-size:13px;margin-top:10px;min-height:16px}
   @media (max-width:880px){.page{padding:16px}.fm{grid-template-columns:1fr}}
+  .consent{width:560px}
+  .consent .pv{font-size:13.5px;line-height:1.55;color:#374151;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:14px;background:#FAFBFD}
+  .consent .pv h4{font-size:13px;color:var(--ink);margin:12px 0 3px}
+  .consent .pv h4:first-child{margin-top:0}
+  .consent .agree{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:13.5px;font-weight:500;cursor:pointer}
+  .consent .agree input{width:18px;height:18px;margin-top:1px;flex:none;accent-color:var(--blue)}
+  .consent .btn[disabled]{opacity:.5;pointer-events:none}
 </style>
 
 <!-- ===== Sign in ===== -->
@@ -306,6 +313,36 @@
     <span class="mark" style="width:44px;height:44px"><img class="logo-img" alt="" /></span>
     <h2>Check-In isn’t connected yet</h2>
     <p>The admin still needs to paste the backend link into <b>API_URL</b> in index.html. Until then nobody can sign in.</p>
+  </div>
+</div>
+
+<!-- ===== Privacy notice (first sign-in) ===== -->
+<div class="login-wrap" id="consentView" hidden>
+  <div class="login consent">
+    <div style="display:flex;align-items:center;gap:12px">
+      <span class="mark" style="width:44px;height:44px"><img class="logo-img" alt="" /></span>
+      <div class="wm"><div class="wm1" style="color:var(--navy)">SYSTEM BLUE</div><div class="wm2">SOLUTIONS</div></div>
+    </div>
+    <h2>Privacy notice</h2>
+    <p>Please read this before you use Check-In. You only need to do this once.</p>
+    <div class="pv">
+      <h4>Who collects your data</h4>
+      System Blue Solutions collects the information below to run staff attendance.
+      <h4>What we collect</h4>
+      Your name, email and employee ID. Each time you shift in, start or end a break, or shift out: a selfie, the time, and your device’s location. Your leave requests and the reasons you give.
+      <h4>Why</h4>
+      To confirm attendance, work out your hours for payroll, and handle your leave.
+      <h4>Who can see it</h4>
+      Only the Check-In admins of System Blue Solutions. It is kept in the company’s private Google account and is never sold or shared with anyone else.
+      <h4>How long we keep it</h4>
+      Selfies are deleted automatically every month: anything older than <span id="pvDays">30</span> days is removed. Attendance times, locations and leave records are kept for payroll and record-keeping.
+      <h4>Your rights</h4>
+      Under the Data Privacy Act of 2012 (Republic Act No. 10173) you can ask to see, correct or delete your data, or raise a concern, by emailing <b id="pvContact">your admin</b>.
+    </div>
+    <label class="agree"><input type="checkbox" id="pvCheck" /> I have read this notice and I agree to System Blue Solutions collecting and using my data as described.</label>
+    <div class="err" id="pvErr"></div>
+    <button class="btn fill" id="pvAgree" disabled>I agree</button>
+    <button class="btn link" id="pvDecline">I don’t agree</button>
   </div>
 </div>
 
@@ -606,6 +643,8 @@
     if (!photoCache[id]) photoCache[id] = api('photo', { photoId: id }).catch(e => { delete photoCache[id]; throw e; });
     return photoCache[id];
   }
+  const hasPhoto = l => l.photoId && l.photoId !== 'deleted';
+  const noPhoto = l => `<span class="muted small">${l.photoId === 'deleted' ? 'Photo deleted' : (l.source === 'Admin' ? 'Added by admin' : '—')}</span>`;
   function wirePhotos(root) {
     root.querySelectorAll('[data-photo]').forEach(el => {
       const id = el.dataset.photo;
@@ -673,7 +712,7 @@
     $('loginEmail').value = store.get('sbs-email') || ''; $('emailErr').textContent = '';
     setTimeout(() => $('loginEmail').focus(), 50);
   }
-  function signedOut() { TOKEN = null; ME = null; store.del('sbs-token'); clearInterval(teamTimer); showLogin(); }
+  function signedOut() { TOKEN = null; ME = null; store.del('sbs-token'); clearInterval(teamTimer); $('consentView').hidden = true; showLogin(); }
   $('emailForm').onsubmit = async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
@@ -796,7 +835,7 @@
       return `<tr>
         <td><div class="type"><i style="background:${a.color}"></i>${a.label}</div></td>
         <td class="tnum">${esc(l.time)}</td>
-        <td>${l.photoId ? `<img class="thumb" data-photo="${esc(l.photoId)}" alt="${a.label} photo">` : '<span class="muted small">Added by admin</span>'}</td>
+        <td>${hasPhoto(l) ? `<img class="thumb" data-photo="${esc(l.photoId)}" alt="${a.label} photo">` : noPhoto(l)}</td>
         <td class="hide-sm" style="color:var(--muted)">${esc(l.location || '—')}</td>
         <td>${l.status === 'Rejected' ? '' : p}${badge(LOG_BADGE[l.status] || 'grey', l.status === 'Pending' ? 'Pending validation' : l.status)}${l.note ? `<div class="small muted" style="margin-top:4px">${esc(l.note)}</div>` : ''}</td>
       </tr>`;
@@ -1010,7 +1049,7 @@
         <div style="overflow-x:auto"><table>
           <thead><tr><th>Date</th><th>Log type</th><th>Time</th><th>Photo</th><th class="hide-sm">Location</th><th>Validation</th></tr></thead>
           <tbody>${data.logs.length ? data.logs.map(l => `<tr><td>${fmtKeyShort(l.date)}</td><td><div class="type"><i style="background:${ACTIONS[l.type].color}"></i>${l.label}</div></td><td class="tnum">${esc(l.time)}</td>
-            <td>${l.photoId ? `<button class="bt xs" data-photo="${esc(l.photoId)}">View</button>` : '<span class="small muted">By admin</span>'}</td>
+            <td>${hasPhoto(l) ? `<button class="bt xs" data-photo="${esc(l.photoId)}">View</button>` : noPhoto(l)}</td>
             <td class="hide-sm muted">${esc(l.location || '—')}</td><td>${badge(LOG_BADGE[l.status] || 'grey', l.status)}${l.note ? `<div class="small muted" style="margin-top:4px">${esc(l.note)}</div>` : ''}</td></tr>`).join('')
             : `<tr><td colspan="6" class="empty">No logs in this period.</td></tr>`}</tbody>
         </table></div>
@@ -1101,7 +1140,7 @@
             return `<tr><td class="nm">${esc(m.emp.name)}<small>${esc(m.emp.id)}${m.emp.department ? ' · ' + esc(m.emp.department) : ''} · ${schedText(m.emp)}</small></td>
               <td>${sb ? sb + ' ' : ''}${s === 'on' || s === 'break' || s === 'done' ? (day.lateMin ? badge('late', `Late ${day.lateMin}m`) : '') : codeBadge(m.today)}</td>
               <td class="tnum">${esc(day.in || '—')}</td>
-              <td>${m.last ? `${esc(m.last.label)} · <span class="tnum">${esc(m.last.time)}</span> ${m.last.photoId ? `<button class="bt xs" data-photo="${esc(m.last.photoId)}">Photo</button>` : ''}` : '—'}</td>
+              <td>${m.last ? `${esc(m.last.label)} · <span class="tnum">${esc(m.last.time)}</span> ${hasPhoto(m.last) ? `<button class="bt xs" data-photo="${esc(m.last.photoId)}">Photo</button>` : ''}` : '—'}</td>
               <td class="hide-sm muted small">${esc(m.last?.location || '—')}</td>
               <td class="tnum">${hmMin(day.workedMin)}</td></tr>`;
           }).join('') : `<tr><td colspan="6" class="empty">No employees yet.</td></tr>`}</tbody>
@@ -1138,7 +1177,7 @@
           <td>${fmtKeyShort(l.date)}</td>
           <td><div class="type"><i style="background:${ACTIONS[l.type].color}"></i>${l.label}</div></td>
           <td class="tnum">${esc(l.time)}</td>
-          <td>${l.photoId ? `<img class="thumb" data-photo="${esc(l.photoId)}" alt="">` : `<span class="small muted">${esc(l.source || '')}</span>`}</td>
+          <td>${hasPhoto(l) ? `<img class="thumb" data-photo="${esc(l.photoId)}" alt="">` : noPhoto(l)}</td>
           <td class="hide-sm muted small">${esc(l.location || '—')}</td>
           <td>${badge(LOG_BADGE[l.status] || 'grey', l.status)}${l.note ? `<div class="small muted" style="margin-top:4px">${esc(l.note)}</div>` : ''}</td>
           <td><div class="acts">
@@ -1163,7 +1202,7 @@
     box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => logForm(logs.find(l => l.logId === b.dataset.edit)));
     box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
       const l = logs.find(x => x.logId === b.dataset.del);
-      confirmBox('Delete this log?', `${esc(l.name)} · ${esc(l.label)} · ${fmtKeyShort(l.date)} ${esc(l.time)}<br>This removes it from attendance and deletes its photo. It can’t be undone.`, 'Delete log', async () => {
+      confirmBox('Delete this log?', `${esc(l.name)} · ${esc(l.label)} · ${fmtKeyShort(l.date)} ${esc(l.time)}<br>This removes it from attendance and deletes its photo if it still has one. It can’t be undone.`, 'Delete log', async () => {
         await api('adminDeleteLog', { logId: l.logId }); toast('Log deleted'); refreshMe(); pageLogs();
       });
     });
@@ -1307,19 +1346,20 @@
     if (PAGE !== 'employees') return;
     const link = location.origin + location.pathname;
     box.innerHTML = `
-      <div class="note">Employees sign in at <b>${esc(link)}</b> with the email you enter here. They get a 6-digit code by email, so no passwords to manage. Set someone to <b>Inactive</b> to block their sign-in right away.</div>
+      <div class="note">Employees sign in at <b>${esc(link)}</b> with the email you enter here. They get a 6-digit code by email, so no passwords to manage. The first time, they must agree to the privacy notice before they can check in. Set someone to <b>Inactive</b> to block their sign-in right away.</div>
       <section class="card">
         <div class="card-h"><div><h3>Employees</h3><div class="sub">${emps.filter(e => e.active !== 'No').length} active · ${emps.length} total</div></div><button class="bt pri" id="empAdd">+ Add employee</button></div>
         <div style="overflow-x:auto"><table>
-          <thead><tr><th>Employee</th><th>Sign-in email</th><th>Department</th><th>Schedule</th><th class="hide-sm">Time zone</th><th>Access</th><th></th></tr></thead>
+          <thead><tr><th>Employee</th><th>Sign-in email</th><th>Department</th><th>Schedule</th><th class="hide-sm">Time zone</th><th>Access</th><th>Privacy notice</th><th></th></tr></thead>
           <tbody>${emps.length ? emps.map(e => `<tr>
             <td class="nm">${esc(e.name)}<small>${esc(e.id)}${e.startDate ? ' · since ' + fmtKeyShort(e.startDate) : ''}</small></td>
             <td class="small">${esc(e.email)}</td><td>${esc(e.department || '—')}</td>
             <td class="small">${schedText(e)}<br><span class="muted">${e.breakMin}m break · ${e.graceMin}m grace</span></td>
             <td class="hide-sm small muted">${esc(e.timezone)}</td>
             <td>${e.active === 'No' ? badge('grey', 'Inactive') : e.role === 'Admin' ? badge('blue', 'Admin') : badge('ontime', 'Employee')}</td>
+            <td>${e.consentVersion === ME.consentVersion && e.consentAt ? badge('ontime', 'Agreed ' + fmtDate(Number(e.consentAt))) : badge('pend', 'Not yet')}</td>
             <td><div class="acts"><button class="bt xs" data-edit="${esc(e.id)}">Edit</button><button class="bt xs no" data-del="${esc(e.id)}">Delete</button></div></td></tr>`).join('')
-            : `<tr><td colspan="7" class="empty">No employees yet. Click <b>+ Add employee</b>.</td></tr>`}</tbody>
+            : `<tr><td colspan="8" class="empty">No employees yet. Click <b>+ Add employee</b>.</td></tr>`}</tbody>
         </table></div>
       </section>`;
     $('empAdd').onclick = () => empForm();
@@ -1366,10 +1406,28 @@
 
   // ---------------- Boot ----------------
   function start() {
-    $('loginView').hidden = true; $('setupView').hidden = true; $('app').hidden = false;
+    $('loginView').hidden = true; $('setupView').hidden = true;
+    if (ME.emp && !ME.consented) return showConsent();
+    $('consentView').hidden = true; $('app').hidden = false;
     renderUser(); route();
     if (ME.emp) initGeo();
   }
+  function showConsent() {
+    $('app').hidden = true; $('consentView').hidden = false;
+    $('pvDays').textContent = ME.photoKeepDays || 30;
+    $('pvContact').textContent = ME.contact || 'your admin';
+    $('pvCheck').checked = false; $('pvAgree').disabled = true; $('pvErr').textContent = '';
+  }
+  $('pvCheck').onchange = () => { $('pvAgree').disabled = !$('pvCheck').checked; };
+  $('pvAgree').onclick = async () => {
+    $('pvErr').textContent = '';
+    busy($('pvAgree'), true, '<span class="spinner"></span> Saving…');
+    try { ME = await api('consent', { version: ME.consentVersion }); busy($('pvAgree'), false); start(); }
+    catch (err) { $('pvErr').textContent = err.message; busy($('pvAgree'), false); }
+  };
+  $('pvDecline').onclick = () => {
+    $('pvErr').innerHTML = 'You can’t use Check-In without agreeing. If you have questions, email ' + esc(ME.contact || 'your admin') + '.';
+  };
   async function boot() {
     if (!API_URL) { $('setupView').hidden = false; return; }
     if (!TOKEN) return showLogin();
