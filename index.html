@@ -218,7 +218,9 @@
   .cell.INC{background:#FEF6DA;color:#A16207;border-color:#F3E3A6}
   .page{padding:24px;display:flex;flex-direction:column;gap:20px;max-width:1400px;width:100%}
   .row2{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;align-items:start}
-  @media (max-width:1000px){.row2{grid-template-columns:1fr}}
+  .row2.split{grid-template-columns:minmax(0,300px) minmax(0,1fr)}
+  .row2.half{grid-template-columns:1fr 1fr}
+  @media (max-width:1000px){.row2,.row2.split,.row2.half{grid-template-columns:1fr}}
   .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:16px 20px;border-bottom:1px solid var(--line)}
   .toolbar .grow{flex:1}
   .f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600}
@@ -278,6 +280,31 @@
   .consent .agree{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:13.5px;font-weight:500;cursor:pointer}
   .consent .agree input{width:18px;height:18px;margin-top:1px;flex:none;accent-color:var(--blue)}
   .consent .btn[disabled]{opacity:.5;pointer-events:none}
+  .cell.H{background:#F3E8FF;color:#7E22CE;border-color:#E9D5FF}
+  .badge.purple{background:#F3E8FF;color:#7E22CE}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+  .cal .hd{background:#F9FAFB;padding:8px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+  .cal .cd{background:#fff;min-height:96px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+  .cal .cd.out{background:#FAFBFD;color:#C0C4CC}
+  .cal .cd.today{box-shadow:inset 0 0 0 2px var(--blue)}
+  .cal .dnum{font-weight:700;font-size:13px}
+  .cal .badge{white-space:normal}
+  @media (max-width:700px){.cal .cd{min-height:64px;padding:5px}.cal .times{display:none}}
+  .stepper{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .stepper span{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:#fff}
+  .stepper span.done{color:var(--green);border-color:#BBE5C8;background:var(--green-50)}
+  .stepper span.now{color:var(--blue);border-color:#C9DAF8;background:var(--blue-50)}
+  .runs a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  .runs a:hover{background:#FAFBFD}
+  .runs a.on{background:var(--blue-50)}
+  .slip{font-size:14px}
+  .slip .net{font-size:30px;font-weight:800;color:var(--navy);letter-spacing:-.5px}
+  .slip h4{font-size:13px;margin:16px 0 6px;color:var(--ink)}
+  .slip .ln{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dashed #EEF0F4}
+  .slip .ln b{font-variant-numeric:tabular-nums}
+  .slip .tot{display:flex;justify-content:space-between;padding:6px 0;font-weight:700}
+  .warn{color:#A16207;font-size:12px}
+  .modal.form.wide{width:640px}
 </style>
 
 <!-- ===== Sign in ===== -->
@@ -329,9 +356,9 @@
       <h4>Who collects your data</h4>
       System Blue Solutions collects the information below to run staff attendance.
       <h4>What we collect</h4>
-      Your name, email and employee ID. Each time you shift in, start or end a break, or shift out: a selfie, the time, and your device’s location. Your leave requests and the reasons you give.
+      Your name, email and employee ID. Each time you shift in, start or end a break, or shift out: a selfie, the time, and your device’s location. Your leave and correction requests and the reasons you give. Your hourly rate, the payslips we prepare for you, and the Wise or Stripe payout details you enter.
       <h4>Why</h4>
-      To confirm attendance, work out your hours for payroll, and handle your leave.
+      To confirm attendance, work out the hours you are paid for, pay you, and handle your leave.
       <h4>Who can see it</h4>
       Only the Check-In admins of System Blue Solutions. It is kept in the company’s private Google account and is never sold or shared with anyone else.
       <h4>How long we keep it</h4>
@@ -585,6 +612,9 @@
   const NAV_IC = {
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
     admin: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5L16 9.5"/>',
+    team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.2 2.5 3.5 5.5"/>',
+    org: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
+    pay: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   };
   const CODES = {
     P:   { t: 'Present',          b: 'ontime', cell: 'P',   x: 'P' },
@@ -599,7 +629,9 @@
     S:   { t: 'Scheduled',        b: 'grey',   cell: 'S',   x: 'S' },
     NY:  { t: 'Not in yet',       b: 'grey',   cell: 'S',   x: '–' },
     '-': { t: 'Before start date', b: 'grey',  cell: 'S',   x: '' },
+    H:   { t: 'Holiday',          b: 'purple', cell: 'H',   x: 'H' },
   };
+  const usd = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const LOG_BADGE = { Pending: 'pend', Approved: 'ontime', Rejected: 'early' };
   const LEAVE_BADGE = { Pending: 'pend', Approved: 'ontime', Rejected: 'early', Cancelled: 'grey' };
   const LEAVE_TYPES = ['Vacation', 'Sick', 'Emergency', 'Unpaid', 'Other'];
@@ -631,6 +663,7 @@
     const c = CODES[s.code] || CODES.S;
     let txt = c.t;
     if (s.code === 'LV' && s.leave) txt = s.leave + ' leave';
+    if (s.code === 'H' && s.holiday) txt = s.holiday;
     if ((s.code === 'L' || s.code === 'LE') && s.lateMin) txt = `Late ${s.lateMin}m` + (s.code === 'LE' ? ` · early ${s.earlyMin}m` : '');
     if (s.code === 'E' && s.earlyMin) txt = `Early out ${s.earlyMin}m`;
     return badge(c.b, txt) + (s.leavePending && s.code !== 'LV' ? ' ' + badge('pend', 'Leave pending') : '');
@@ -666,8 +699,10 @@
 
   // ---------------- Form modal ----------------
   let formSubmit = null;
-  function openForm({ title, fields = [], values = {}, submitLabel = 'Save', danger = false, message = '', onSubmit }) {
+  function openForm({ title, fields = [], values = {}, submitLabel = 'Save', danger = false, message = '', onSubmit, wide = false, noCancel = false }) {
     $('fmTitle').textContent = title;
+    $('formModal').classList.toggle('wide', wide);
+    $('fmCancel').hidden = noCancel;
     $('fmBody').innerHTML = (message ? `<div class="full" style="font-size:14px;line-height:1.5;color:#374151">${message}</div>` : '') +
       fields.map(f => {
         const v = values[f.k] ?? f.def ?? '';
@@ -743,8 +778,14 @@
   // ---------------- Shell ----------------
   function navGroups() {
     const g = [];
-    if (ME.emp) g.push({ g: 'My Workspace', ic: 'user', items: [['home', 'Home'], ['attendance', 'My Attendance'], ['leave', 'Time Off']] });
-    if (ME.isAdmin) g.push({ g: 'Admin', ic: 'admin', items: [['team', 'Team Today'], ['logs', 'Attendance Logs', ME.counts?.pendingLogs], ['summary', 'Attendance Summary'], ['leaves', 'Leave Requests', ME.counts?.pendingLeaves], ['employees', 'Employees']] });
+    if (ME.emp) g.push({ g: 'My Workspace', ic: 'user', items: [['home', 'Home'], ['calendar', 'Calendar'], ['attendance', 'My Attendance'], ['leave', 'Time Off'], ['requests', 'Attendance Corrections'], ['payroll', 'My Payroll'], ['payout', 'Payout Details']] });
+    if (ME.isAdmin) {
+      const c = ME.counts || {};
+      g.push({ g: 'Team Approvals', ic: 'admin', items: [['logs', 'Logs Validation', c.pendingLogs], ['leaves', 'Time Off', c.pendingLeaves], ['corrections', 'Attendance Corrections', c.pendingCorrections]] });
+      g.push({ g: 'Team', ic: 'team', items: [['team', 'Team Today'], ['summary', 'Attendance Summary'], ['holidays', 'Holidays']] });
+      g.push({ g: 'Organization', ic: 'org', items: [['employees', 'Employees']] });
+      g.push({ g: 'Payroll', ic: 'pay', items: [['run', 'Run Payroll']] });
+    }
     return g;
   }
   function renderNav() {
@@ -760,7 +801,9 @@
     $('avatar').textContent = ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
     $('userRole').textContent = (ME.isAdmin ? 'Admin' : 'Employee') + (ME.emp ? ' · ' + ME.emp.id : '');
   }
-  const TITLES = { home: 'Home', attendance: 'My Attendance', leave: 'Time Off', team: 'Team Today', logs: 'Attendance Logs', summary: 'Attendance Summary', leaves: 'Leave Requests', employees: 'Employees' };
+  const TITLES = { home: 'Home', calendar: 'Calendar', attendance: 'My Attendance', leave: 'Time Off', requests: 'Attendance Corrections', payroll: 'My Payroll', payout: 'Payout Details',
+    team: 'Team Today', logs: 'Logs Validation', summary: 'Attendance Summary', leaves: 'Time Off Requests', corrections: 'Attendance Corrections',
+    holidays: 'Holidays', employees: 'Employees', run: 'Run Payroll' };
   function route() {
     if (!ME) return;
     const allowed = navGroups().flatMap(g => g.items.map(i => i[0]));
@@ -1047,15 +1090,17 @@
       <section class="card">
         <div class="card-h"><div><h3>My logs</h3><div class="sub">Each log is checked by your admin</div></div></div>
         <div style="overflow-x:auto"><table>
-          <thead><tr><th>Date</th><th>Log type</th><th>Time</th><th>Photo</th><th class="hide-sm">Location</th><th>Validation</th></tr></thead>
+          <thead><tr><th>Date</th><th>Log type</th><th>Time</th><th>Photo</th><th class="hide-sm">Location</th><th>Validation</th><th></th></tr></thead>
           <tbody>${data.logs.length ? data.logs.map(l => `<tr><td>${fmtKeyShort(l.date)}</td><td><div class="type"><i style="background:${ACTIONS[l.type].color}"></i>${l.label}</div></td><td class="tnum">${esc(l.time)}</td>
             <td>${hasPhoto(l) ? `<button class="bt xs" data-photo="${esc(l.photoId)}">View</button>` : noPhoto(l)}</td>
-            <td class="hide-sm muted">${esc(l.location || '—')}</td><td>${badge(LOG_BADGE[l.status] || 'grey', l.status)}${l.note ? `<div class="small muted" style="margin-top:4px">${esc(l.note)}</div>` : ''}</td></tr>`).join('')
-            : `<tr><td colspan="6" class="empty">No logs in this period.</td></tr>`}</tbody>
+            <td class="hide-sm muted">${esc(l.location || '—')}</td><td>${badge(LOG_BADGE[l.status] || 'grey', l.status)}${l.note ? `<div class="small muted" style="margin-top:4px">${esc(l.note)}</div>` : ''}</td>
+            <td><button class="bt xs" data-fix="${esc(l.logId)}">Request fix</button></td></tr>`).join('')
+            : `<tr><td colspan="7" class="empty">No logs in this period.</td></tr>`}</tbody>
         </table></div>
       </section>`;
     wireRange('my', MY, pageAttendance);
     wirePhotos(box);
+    box.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => correctionForm(data.logs.find(l => l.logId === b.dataset.fix)));
   }
 
   // ================================================================
@@ -1073,7 +1118,7 @@
           <label class="full">Reason<textarea class="in" name="reason" placeholder="Short reason for your admin"></textarea></label>
           <div class="fm-err" id="lvErr"></div>
           <div class="full"><button class="btn fill" style="width:100%" id="lvBtn">Send request</button></div>
-          <div class="full small muted">Rest days aren’t counted. Your admin gets an email and you’ll get one when it’s decided.</div>
+          <div class="full small muted">Leave is unpaid. Rest days aren’t counted. Your admin gets an email and you’ll get one when it’s decided.</div>
         </form>
       </section>
       <section class="card">
@@ -1258,7 +1303,7 @@
           <td class="tnum">${t.p}</td><td class="tnum" style="color:var(--orange)">${t.l}</td><td class="tnum" style="color:var(--red)">${t.a}</td><td class="tnum">${t.lv}</td><td class="tnum">${hmMin(t.m)}</td></tr>`; }).join('')
           : `<tr><td colspan="${dates.length + 6}" class="empty">No employees.</td></tr>`}</tbody>
       </table></div>
-      <div class="legend" style="padding-top:14px">${['P', 'L', 'E', 'LE', 'A', 'LV', 'ON', 'INC'].map(k => `<span><b class="cell ${CODES[k].cell}" style="width:auto;min-width:16px;height:16px;padding:0 3px">${CODES[k].x}</b>${CODES[k].t}</span>`).join('')}<span><b style="background:repeating-linear-gradient(135deg,#F3F4F6 0 3px,#fff 3px 6px)"></b>Rest day</span></div>
+      <div class="legend" style="padding-top:14px">${['P', 'L', 'E', 'LE', 'A', 'LV', 'H', 'ON', 'INC'].map(k => `<span><b class="cell ${CODES[k].cell}" style="width:auto;min-width:16px;height:16px;padding:0 3px">${CODES[k].x}</b>${CODES[k].t}</span>`).join('')}<span><b style="background:repeating-linear-gradient(135deg,#F3F4F6 0 3px,#fff 3px 6px)"></b>Rest day</span></div>
     </section>`;
     wireRange('sm', SM, pageSummary);
     $('smEmp').onchange = e => { SM.empId = e.target.value; pageSummary(); };
@@ -1350,16 +1395,17 @@
       <section class="card">
         <div class="card-h"><div><h3>Employees</h3><div class="sub">${emps.filter(e => e.active !== 'No').length} active · ${emps.length} total</div></div><button class="bt pri" id="empAdd">+ Add employee</button></div>
         <div style="overflow-x:auto"><table>
-          <thead><tr><th>Employee</th><th>Sign-in email</th><th>Department</th><th>Schedule</th><th class="hide-sm">Time zone</th><th>Access</th><th>Privacy notice</th><th></th></tr></thead>
+          <thead><tr><th>Employee</th><th>Sign-in email</th><th>Department</th><th>Schedule</th><th class="hide-sm">Time zone</th><th>Pay</th><th>Access</th><th>Privacy notice</th><th></th></tr></thead>
           <tbody>${emps.length ? emps.map(e => `<tr>
             <td class="nm">${esc(e.name)}<small>${esc(e.id)}${e.startDate ? ' · since ' + fmtKeyShort(e.startDate) : ''}</small></td>
             <td class="small">${esc(e.email)}</td><td>${esc(e.department || '—')}</td>
             <td class="small">${schedText(e)}<br><span class="muted">${e.breakMin}m break · ${e.graceMin}m grace</span></td>
             <td class="hide-sm small muted">${esc(e.timezone)}</td>
+            <td class="small">${e.rate ? `${usd(e.rate)}/hr` : '<span class="warn">No rate</span>'}<br>${e.payoutDetails ? `<span class="muted">${esc(e.payoutMethod)}</span>` : '<span class="warn">No payout details</span>'}</td>
             <td>${e.active === 'No' ? badge('grey', 'Inactive') : e.role === 'Admin' ? badge('blue', 'Admin') : badge('ontime', 'Employee')}</td>
             <td>${e.consentVersion === ME.consentVersion && e.consentAt ? badge('ontime', 'Agreed ' + fmtDate(Number(e.consentAt))) : badge('pend', 'Not yet')}</td>
             <td><div class="acts"><button class="bt xs" data-edit="${esc(e.id)}">Edit</button><button class="bt xs no" data-del="${esc(e.id)}">Delete</button></div></td></tr>`).join('')
-            : `<tr><td colspan="8" class="empty">No employees yet. Click <b>+ Add employee</b>.</td></tr>`}</tbody>
+            : `<tr><td colspan="9" class="empty">No employees yet. Click <b>+ Add employee</b>.</td></tr>`}</tbody>
         </table></div>
       </section>`;
     $('empAdd').onclick = () => empForm();
@@ -1376,7 +1422,7 @@
     openForm({
       title: e ? `Edit ${e.name}` : 'Add employee',
       values: e ? Object.assign({}, e, { access: e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee' })
-                : { shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'Asia/Manila', access: 'Employee', startDate: localKey() },
+                : { shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'Asia/Manila', access: 'Employee', startDate: localKey(), payoutMethod: '' },
       fields: [
         { k: 'name', label: 'Full name', required: true, placeholder: 'e.g. Maria Santos' },
         { k: 'id', label: 'Employee ID', placeholder: 'Leave blank for next SBS-###', help: '' },
@@ -1390,6 +1436,9 @@
         { k: 'timezone', label: 'Time zone', type: 'select', options: tzs },
         { k: 'startDate', label: 'Start date', type: 'date', help: 'no “absent” before this' },
         { k: 'access', label: 'Access', type: 'select', options: [['Employee', 'Employee'], ['Admin', 'Admin (can edit everything)'], ['Inactive', 'Inactive (can’t sign in)']] },
+        { k: 'rate', label: 'Hourly rate (USD)', type: 'number', min: 0, placeholder: 'e.g. 6.50' },
+        { k: 'payoutMethod', label: 'Payout method', type: 'select', options: [['', 'Not set'], ['Wise', 'Wise'], ['Stripe', 'Stripe']] },
+        { k: 'payoutDetails', label: 'Wise or Stripe link, or account email', full: true, placeholder: 'Usually added by the contractor on their Payout Details page' },
         { k: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Only admins see this' },
       ],
       onSubmit: async v => {
@@ -1402,7 +1451,341 @@
     });
   }
 
-  const PAGES = { attendance: pageAttendance, leave: pageLeave, team: pageTeam, logs: pageLogs, summary: pageSummary, leaves: pageLeaves, employees: pageEmployees };
+
+  // ================================================================
+  //  EMPLOYEE: Calendar
+  // ================================================================
+  const CAL = { month: localKey().slice(0, 7) };
+  async function pageCalendar() {
+    const box = $('page-other');
+    const [y, m] = CAL.month.split('-').map(Number);
+    const first = `${CAL.month}-01`, last = localKey(new Date(y, m, 0));
+    let data;
+    try { data = await api('myAttendance', { from: first, to: last }); } catch (e) { box.innerHTML = errBox(e); return; }
+    if (PAGE !== 'calendar') return;
+    const by = {}; data.days.forEach(d => by[d.date] = d);
+    const start = mondayOf(first), today = localKey();
+    const cells = [];
+    for (let d = start; cells.length < 42; d = addDays(d, 1)) { cells.push(d); if (d >= last && cells.length % 7 === 0) break; }
+    const title = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    box.innerHTML = `<section class="card">
+      <div class="card-h"><div style="display:flex;gap:8px;align-items:center"><button class="bt xs" id="calPrev">‹</button><h3 style="min-width:150px;text-align:center">${title}</h3><button class="bt xs" id="calNext">›</button></div>
+        <button class="bt xs" id="calToday">This month</button></div>
+      <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="hd">${x}</div>`).join('')}
+        ${cells.map(k => { const d = by[k], out = !d; return `<div class="cd ${out ? 'out' : ''} ${k === today ? 'today' : ''}"><div class="dnum">${keyToDate(k).getDate()}</div>
+          ${d ? `${d.code && d.code !== 'S' && d.code !== '-' ? codeBadge(d) : ''}${d.in ? `<div class="times muted">${esc(d.in)}${d.out ? ' – ' + esc(d.out) : ''}</div>` : ''}${d.holiday && d.code !== 'H' ? `<div class="times">${badge('purple', d.holiday)}</div>` : ''}` : ''}</div>`; }).join('')}
+      </div></section>`;
+    const go = n => { const dt = new Date(y, m - 1 + n, 1); CAL.month = localKey(dt).slice(0, 7); pageCalendar(); };
+    $('calPrev').onclick = () => go(-1); $('calNext').onclick = () => go(1);
+    $('calToday').onclick = () => { CAL.month = localKey().slice(0, 7); pageCalendar(); };
+  }
+
+  // ================================================================
+  //  ADMIN: Holidays
+  // ================================================================
+  async function pageHolidays() {
+    const box = $('page-other');
+    let hols;
+    try { hols = await api('adminHolidays'); } catch (e) { box.innerHTML = errBox(e); return; }
+    if (PAGE !== 'holidays') return;
+    box.innerHTML = `
+      <div class="note">On a holiday nobody is marked absent. Holidays don’t change pay: contractors are paid for the hours they log.</div>
+      <section class="card">
+        <div class="card-h"><div><h3>Holidays</h3><div class="sub">${hols.length} declared</div></div><button class="bt pri" id="holAdd">+ Add holiday</button></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Holiday</th><th>Type</th><th></th></tr></thead>
+        <tbody>${hols.length ? hols.map(h => `<tr><td class="nm">${fmtKey(h.date)}<small>${h.date.slice(0, 4)}</small></td><td>${esc(h.name)}</td><td>${badge(h.kind === 'Regular' ? 'purple' : 'blue', h.kind)}</td>
+          <td><div class="acts"><button class="bt xs" data-edit="${h.date}">Edit</button><button class="bt xs no" data-del="${h.date}">Delete</button></div></td></tr>`).join('') : `<tr><td colspan="4" class="empty">No holidays yet. Add the ones your company observes.</td></tr>`}</tbody></table></div>
+      </section>`;
+    const form = h => openForm({
+      title: h ? 'Edit holiday' : 'Add holiday', values: h || { date: localKey(), kind: 'Regular' },
+      fields: [{ k: 'date', label: 'Date', type: 'date', required: true }, { k: 'kind', label: 'Type', type: 'select', options: [['Regular', 'Regular holiday'], ['Special', 'Special non-working day']] },
+        { k: 'name', label: 'Name', required: true, full: true, placeholder: 'e.g. Rizal Day' }],
+      onSubmit: async v => { await api('adminSaveHoliday', { holiday: v, originalDate: h?.date }); toast('Holiday saved'); pageHolidays(); },
+    });
+    $('holAdd').onclick = () => form();
+    box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => form(hols.find(h => h.date === b.dataset.edit)));
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmBox('Delete this holiday?', esc(hols.find(h => h.date === b.dataset.del).name), 'Delete', async () => {
+      await api('adminDeleteHoliday', { date: b.dataset.del }); toast('Holiday deleted'); pageHolidays(); }));
+  }
+
+  // ================================================================
+  //  EMPLOYEE: Attendance corrections
+  // ================================================================
+  const REQ_BADGE = LEAVE_BADGE;
+  function pageRequests() {
+    const box = $('page-other'), cr = ME.corrections || [];
+    box.innerHTML = `<div class="row2">
+        <section class="card">
+          <div class="card-h"><h3>Fix your attendance</h3></div>
+          <div class="fm" style="padding-top:16px">
+            <div class="full small muted">Forgot to shift in or out? Ask your admin to add it. To fix a log you already made, go to <a href="#/attendance" style="color:var(--blue);font-weight:600">My Attendance</a> and click <b>Request fix</b>. Your pay follows your logged hours, so keep them accurate.</div>
+            <div class="full"><button class="btn fill" style="width:100%" id="crNew">Request a missed log</button></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h3>My correction requests</h3><span class="sub">${cr.length} total</span></div>
+          <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Log</th><th>Status</th><th></th></tr></thead>
+          <tbody>${cr.length ? cr.map(c => `<tr><td class="nm">${fmtKey(c.date)}<small>${esc(c.reason)}</small></td><td>${esc(ACTIONS[c.type]?.label || c.type)} · <span class="tnum">${esc(t12(c.time))}</span><div class="small muted">${c.logId ? 'Fix existing' : 'Add missing'}</div></td>
+            <td>${badge(REQ_BADGE[c.status] || 'grey', c.status)}${c.adminNote ? `<div class="small muted" style="margin-top:4px">${esc(c.adminNote)}</div>` : ''}</td>
+            <td>${c.status === 'Pending' ? `<button class="bt xs no" data-ccr="${esc(c.corrId)}">Cancel</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="4" class="empty">No correction requests yet.</td></tr>`}</tbody></table></div>
+        </section>
+      </div>`;
+    $('crNew').onclick = () => correctionForm();
+    box.querySelectorAll('[data-ccr]').forEach(b => b.onclick = () => confirmBox('Cancel this correction request?', '', 'Cancel request', async () => {
+      ME = Object.assign(ME, await api('cancelCorrection', { corrId: b.dataset.ccr })); toast('Request cancelled'); pageRequests(); }));
+  }
+  function correctionForm(log) {
+    openForm({
+      title: log ? 'Request a fix' : 'Request a missed log',
+      message: log ? `Current log: <b>${esc(log.label)}</b> at <b>${esc(log.time)}</b> on ${fmtKey(log.date)}. Enter what it should be.` : '',
+      values: log ? { date: log.date, type: log.type, time: to24(log.time) } : { date: localKey(), type: 'shift_in' },
+      fields: [
+        { k: 'date', label: 'Date', type: 'date', required: true },
+        { k: 'type', label: 'Log', type: 'select', options: Object.entries(ACTIONS).map(([k, a]) => [k, a.label]) },
+        { k: 'time', label: 'Correct time', type: 'time', required: true, full: true },
+        { k: 'reason', label: 'What happened?', type: 'textarea', placeholder: 'e.g. Phone died before I could shift out' },
+      ],
+      submitLabel: 'Send request',
+      onSubmit: async v => {
+        ME = Object.assign(ME, await api('fileCorrection', Object.assign({ logId: log?.logId || '' }, v)));
+        toast('Correction request sent'); if (PAGE === 'requests') pageRequests();
+      },
+    });
+  }
+
+  // ================================================================
+  //  EMPLOYEE: Payout details
+  // ================================================================
+  function pagePayout() {
+    const box = $('page-other'), e = ME.emp;
+    box.innerHTML = `<div class="row2">
+      <section class="card">
+        <div class="card-h"><h3>Where should we pay you?</h3></div>
+        <form id="poForm" class="fm" style="padding-top:16px">
+          <label class="full">Payout method<select class="in" name="method">${['Wise', 'Stripe'].map(m => `<option ${e.payoutMethod === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="full">Your Wise or Stripe link, or the email on that account<input class="in" name="details" value="${esc(e.payoutDetails || '')}" placeholder="https://wise.com/pay/me/yourname  or  you@example.com" required></label>
+          <div class="fm-err" id="poErr"></div>
+          <div class="full"><button class="btn fill" style="width:100%" id="poBtn">Save payout details</button></div>
+          <div class="full small muted">For security, your admin gets an email whenever these details change. Payouts are in USD.</div>
+        </form>
+      </section>
+      <section class="card">
+        <div class="card-h"><h3>On file now</h3></div>
+        <div style="padding:16px 20px;line-height:1.7">
+          ${e.payoutDetails ? `<div>${badge('ontime', e.payoutMethod)}</div><div style="word-break:break-all;margin-top:6px"><b>${esc(e.payoutDetails)}</b></div><div class="small muted">Last updated ${e.payoutUpdatedAt ? fmtDate(e.payoutUpdatedAt) : '—'}</div>`
+            : `<div class="warn" style="font-size:14px">No payout details yet. Add them so you can be paid.</div>`}
+          <div class="small muted" style="margin-top:12px">Your rate: <b>${e.rate ? usd(e.rate) + ' per hour' : 'not set yet'}</b></div>
+        </div>
+      </section></div>`;
+    $('poForm').onsubmit = async ev => {
+      ev.preventDefault();
+      const body = Object.fromEntries(new FormData(ev.target).entries());
+      $('poErr').textContent = '';
+      busy($('poBtn'), true, '<span class="spinner"></span> Saving…');
+      try { ME = Object.assign(ME, await api('savePayout', body)); toast('Payout details saved'); pagePayout(); }
+      catch (err) { $('poErr').textContent = err.message; busy($('poBtn'), false); }
+    };
+  }
+
+  // ================================================================
+  //  Payslip view (shared)
+  // ================================================================
+  function slipHtml(sl, admin) {
+    const ln = (l, a) => `<div class="ln"><span>${esc(l)}</span><b>${usd(a)}</b></div>`;
+    const c = sl.counts || {};
+    return `<div class="slip">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div><div style="font-weight:700">${esc(sl.name)}</div><div class="small muted">${esc(sl.empId)} · Independent contractor</div>
+          <div class="small muted">Pay period ${fmtKeyShort(sl.period.from)} – ${fmtKeyShort(sl.period.to)} · Payday ${fmtKey(sl.period.payDate)}</div></div>
+        <div style="text-align:right"><div class="small muted">Payout (USD)</div><div class="net">${usd(sl.net)}</div></div>
+      </div>
+      <h4>Earnings</h4>${sl.earnings.map(x => ln(x.label, x.amount)).join('')}
+      ${sl.deductions.length ? `<h4>Deductions</h4>${sl.deductions.map(x => ln(x.label, x.amount)).join('')}` : ''}
+      <div style="margin-top:10px;border-top:1px solid var(--line)"><div class="tot" style="font-size:16px"><span>Total payout</span><span>${usd(sl.net)}</span></div></div>
+      <h4>Paid to</h4><div class="small" style="word-break:break-all">${sl.payoutDetails ? `${esc(sl.payoutMethod)} · ${esc(sl.payoutDetails)}` : '<span class="warn">No payout details on file</span>'}</div>
+      <h4>Hours this period</h4>
+      <div class="small muted">${c.daysWorked || 0} days worked · ${sl.hours}h total${c.leaveDays ? ` · ${c.leaveDays} day(s) of unpaid leave` : ''}</div>
+      ${(sl.daily || []).length ? `<div style="overflow-x:auto;margin-top:6px"><table class="small"><thead><tr><th style="padding:6px 8px">Date</th><th style="padding:6px 8px">In</th><th style="padding:6px 8px">Out</th><th style="padding:6px 8px">Hours</th></tr></thead><tbody>${sl.daily.map(d => `<tr><td style="padding:5px 8px">${fmtKey(d.date)}</td><td style="padding:5px 8px">${esc(d.in || '—')}</td><td style="padding:5px 8px">${esc(d.out || '—')}</td><td style="padding:5px 8px" class="tnum">${(d.min / 60).toFixed(2)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${admin && sl.adj?.note ? `<div class="small" style="margin-top:8px">Note: ${esc(sl.adj.note)}</div>` : ''}
+      ${admin && sl.warnings?.length ? `<div class="warn" style="margin-top:8px">${sl.warnings.map(esc).join('<br>')}</div>` : ''}
+    </div>`;
+  }
+  const showSlip = (sl, admin) => openForm({ title: 'Payslip', message: slipHtml(sl, admin), submitLabel: 'Close', wide: true, noCancel: true, onSubmit: async () => {} });
+
+  // ================================================================
+  //  EMPLOYEE: My Payroll
+  // ================================================================
+  async function pagePayroll() {
+    const box = $('page-other');
+    let slips;
+    try { slips = await api('myPayslips'); } catch (e) { box.innerHTML = errBox(e); return; }
+    if (PAGE !== 'payroll') return;
+    const e = ME.emp;
+    box.innerHTML = `
+      ${!e.payoutDetails ? `<div class="note" style="background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">Add your Wise or Stripe details on the <a href="#/payout" style="font-weight:600;text-decoration:underline">Payout Details</a> page so you can be paid.</div>` : ''}
+      <div class="tiles">
+        <div class="tile"><div class="k">Latest payout</div><div class="v">${slips[0] ? usd(slips[0].net) : '—'}</div></div>
+        <div class="tile"><div class="k">Hourly rate</div><div class="v" style="font-size:22px">${e.rate ? usd(e.rate) : '—'}</div></div>
+        <div class="tile"><div class="k">Paid to</div><div class="v" style="font-size:18px">${esc(e.payoutMethod || '—')}</div></div>
+      </div>
+      <section class="card">
+        <div class="card-h"><div><h3>My payslips</h3><div class="sub">Biweekly: cutoff on a Friday, payday the Friday after. Payslips appear here once your admin releases them, and you get each one by email.</div></div></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>Pay period</th><th>Hours</th><th>Rate</th><th>Payout</th><th></th></tr></thead>
+        <tbody>${slips.length ? slips.map((sl, i) => `<tr><td class="nm">${fmtKeyShort(sl.period.from)} – ${fmtKeyShort(sl.period.to)}<small>Payday ${fmtKey(sl.period.payDate)}</small></td>
+          <td class="tnum">${sl.hours}h</td><td class="tnum">${usd(sl.rate)}</td><td class="tnum" style="color:var(--navy)">${usd(sl.net)}</td>
+          <td><button class="bt xs" data-slip="${i}">View</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">No payslips yet.</td></tr>`}</tbody></table></div>
+      </section>`;
+    box.querySelectorAll('[data-slip]').forEach(b => b.onclick = () => showSlip(slips[+b.dataset.slip], false));
+  }
+
+  // ================================================================
+  //  ADMIN: Attendance corrections
+  // ================================================================
+  const RQ = { status: 'Pending' };
+  async function pageCorrections() {
+    const box = $('page-other');
+    let rows;
+    try { rows = await api('adminRequests', { status: RQ.status }); } catch (e) { box.innerHTML = errBox(e); return; }
+    if (PAGE !== 'corrections') return;
+    box.innerHTML = `<section class="card">
+      <div class="toolbar"><div class="seg" id="rqSeg">${['Pending', 'Approved', 'Rejected', 'Cancelled', ''].map(s => `<button data-s="${s}" class="${RQ.status === s ? 'on' : ''}">${s || 'All'}</button>`).join('')}</div>
+        <span class="grow"></span><span class="small muted">Approving adds or fixes the log automatically, marked Approved.</span></div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Contractor</th><th>Date</th><th>Requested log</th><th class="hide-sm">Reason</th><th>Filed</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows.length ? rows.map(r => `<tr><td class="nm">${esc(r.name)}<small>${esc(r.empId)}</small></td><td style="white-space:nowrap">${fmtKey(r.date)}</td>
+          <td>${esc(ACTIONS[r.type]?.label || r.type)} · <span class="tnum">${esc(t12(r.time))}</span><div class="small muted">${r.logId ? 'Fix existing log' : 'Add missing log'}</div></td>
+          <td class="hide-sm small" style="max-width:280px">${esc(r.reason)}</td><td class="small muted">${fmtDate(Number(r.filedAt))}</td>
+          <td>${badge(REQ_BADGE[r.status] || 'grey', r.status)}${r.adminNote ? `<div class="small muted" style="margin-top:4px">${esc(r.adminNote)}</div>` : ''}</td>
+          <td><div class="acts">${r.status !== 'Approved' ? `<button class="bt xs ok" data-dec="Approved" data-id="${esc(r.corrId)}">Approve</button>` : ''}${r.status === 'Pending' ? `<button class="bt xs no" data-dec="Rejected" data-id="${esc(r.corrId)}">Reject</button>` : ''}</div></td></tr>`).join('')
+          : `<tr><td colspan="7" class="empty">No ${RQ.status ? RQ.status.toLowerCase() + ' ' : ''}requests.</td></tr>`}</tbody></table></div></section>`;
+    $('rqSeg').querySelectorAll('button').forEach(b => b.onclick = () => { RQ.status = b.dataset.s; pageCorrections(); });
+    box.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
+      const r = rows.find(x => x.corrId === b.dataset.id), st = b.dataset.dec;
+      openForm({
+        title: `${st === 'Approved' ? 'Approve' : 'Reject'} correction`,
+        message: `${esc(r.name)} · ${fmtKey(r.date)} · ${esc(ACTIONS[r.type]?.label)} at ${esc(t12(r.time))}<br><span class="muted small">${esc(r.name.split(' ')[0])} gets an email with your decision.</span>`,
+        fields: [{ k: 'note', label: 'Note to contractor', type: 'textarea', placeholder: 'Optional' }],
+        submitLabel: st === 'Approved' ? 'Approve' : 'Reject', danger: st === 'Rejected',
+        onSubmit: async v => { await api('adminDecideCorrection', { corrId: r.corrId, status: st, note: v.note }); toast(st === 'Approved' ? 'Approved' : 'Rejected'); refreshMe(); pageCorrections(); },
+      });
+    });
+  }
+
+  // ================================================================
+  //  ADMIN: Run Payroll (hourly, USD, biweekly Friday cutoff)
+  // ================================================================
+  const PR = { runId: '' };
+  const RUN_BADGE = { Draft: 'pend', Finalized: 'blue', Released: 'ontime' };
+  const runName = r => `${fmtKeyShort(r.from)} – ${fmtKeyShort(r.to)}, ${r.to.slice(0, 4)}`;
+  async function pageRun() {
+    const box = $('page-other');
+    let list, run = null;
+    try {
+      list = await api('adminPayRuns');
+      if (PR.runId) run = await api('adminRun', { runId: PR.runId });
+    } catch (e) { box.innerHTML = errBox(e); return; }
+    if (PAGE !== 'run') return;
+    const step = !run ? 1 : run.status === 'Draft' ? 3 : run.status === 'Finalized' ? 4 : 6;
+    const steps = ['Choose period', 'Calculate', 'Review & adjust', 'Finalize', 'Release payslips'];
+    const existing = {}; list.runs.forEach(r => existing[r.runId] = r.status);
+    box.innerHTML = `<div class="row2 split">
+      <section class="card">
+        <div class="card-h"><h3>Pay runs</h3><button class="bt xs pri" id="prNew">+ New</button></div>
+        <div class="runs">${list.runs.length ? list.runs.map(r => `<a href="#/run" data-run="${r.runId}" class="${run && run.runId === r.runId ? 'on' : ''}"><span><div style="font-weight:600;font-size:13px">${esc(runName(r))}</div><div class="small muted">${r.totals ? r.totals.hours + 'h · ' + usd(r.totals.net) : ''}</div></span>${badge(RUN_BADGE[r.status] || 'grey', r.status)}</a>`).join('') : '<div class="empty">No pay runs yet.</div>'}</div>
+      </section>
+      <section class="card">
+        <div class="stepper">${steps.map((s, i) => `<span class="${i + 1 < step ? 'done' : i + 1 === step || (step === 3 && i === 1) ? 'now' : ''}">${i + 1 < step ? '✓' : i + 1}. ${s}</span>`).join('')}</div>
+        ${!run ? `<div style="padding:20px">
+          <h3 style="font-size:15px">Start a pay run</h3>
+          <p class="small muted" style="margin:4px 0 14px">Pay periods are two weeks ending on a cutoff Friday, and payday is the Friday after. Pay is hours logged × each contractor’s hourly rate, in USD.</p>
+          <div class="toolbar" style="padding:0;border:0">
+            <label class="f">Pay period<select class="in" id="prEnd">${list.cutoffs.map(d => `<option value="${d}" ${d === list.current ? 'selected' : ''}>${fmtKeyShort(addDays(d, -13))} – ${fmtKeyShort(d)} · payday ${fmtKey(addDays(d, list.payDelay || 7))}${d === list.current ? ' (current)' : d > list.current ? ' (next)' : ''}${existing[d] ? ' · ' + existing[d] : ''}</option>`).join('')}</select></label>
+            <button class="bt pri" id="prCalc">Calculate payroll</button>
+          </div><div class="err" id="prErr"></div>
+          <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
+            <h3 style="font-size:14px">Schedule</h3>
+            <p class="small muted" style="margin:4px 0 10px">Cutoffs fall every 2 weeks on the same Fridays as <b>${fmtKey(list.anchor)}</b>. Change it if your cycle is on the other Friday.</p>
+            <div class="toolbar" style="padding:0;border:0"><label class="f">A cutoff Friday<input class="in" type="date" id="prAnchor" value="${list.anchor}"></label><button class="bt" id="prAnchorSave">Save schedule</button></div>
+          </div></div>` : runView(run)}
+      </section></div>`;
+    $('prNew').onclick = () => { PR.runId = ''; pageRun(); };
+    box.querySelectorAll('[data-run]').forEach(a => a.onclick = e => { e.preventDefault(); PR.runId = a.dataset.run; pageRun(); });
+    if (!run) {
+      $('prCalc').onclick = async e => {
+        busy(e.currentTarget, true, '<span class="spinner"></span> Calculating…'); $('prErr').textContent = '';
+        try { const r = await api('adminCreateRun', { end: $('prEnd').value }); PR.runId = r.runId; pageRun(); }
+        catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
+      };
+      $('prAnchorSave').onclick = async e => {
+        busy(e.currentTarget, true, 'Saving…'); $('prErr').textContent = '';
+        try { await api('adminPaySettings', { anchor: $('prAnchor').value }); toast('Schedule saved'); pageRun(); }
+        catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
+      };
+      return;
+    }
+    wireRun(run);
+  }
+  function runView(run) {
+    const t = run.totals || {}, draft = run.status === 'Draft';
+    return `<div style="padding:16px 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)">
+        <div><div style="font-weight:700;font-size:16px">${esc(runName(run))} ${badge(RUN_BADGE[run.status] || 'grey', run.status)}</div>
+          <div class="small muted">${fmtKey(run.from)} – ${fmtKey(run.to)} · Payday ${fmtKey(run.payDate)}${run.releasedAt ? ' · Released ' + fmtDate(Number(run.releasedAt)) : ''}</div></div>
+        <div class="acts">
+          ${draft ? `<button class="bt" id="prRecalc">Recalculate</button><button class="bt no" id="prDel">Delete</button><button class="bt pri" id="prFin">Finalize</button>` : ''}
+          ${run.status === 'Finalized' ? `<button class="bt" id="prReopen">Reopen</button><button class="bt pri" id="prRel">Release payslips</button>` : ''}
+          <button class="bt" id="prCsv">Download CSV</button>
+        </div></div>
+      <div class="tiles" style="padding:16px 20px">
+        <div class="tile"><div class="k">Contractors</div><div class="v">${t.employees || 0}</div></div>
+        <div class="tile"><div class="k">Hours</div><div class="v">${t.hours || 0}</div></div>
+        <div class="tile"><div class="k">Gross</div><div class="v" style="font-size:20px">${usd(t.gross)}</div></div>
+        <div class="tile"><div class="k">Deductions</div><div class="v" style="font-size:20px">${usd(t.deductions)}</div></div>
+        <div class="tile"><div class="k">Total payout</div><div class="v" style="font-size:20px;color:var(--navy)">${usd(t.net)}</div></div>
+      </div>
+      ${t.warnings ? `<div class="note" style="margin:0 20px 16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">${t.warnings} warning${t.warnings > 1 ? 's' : ''} below. Check them before you finalize, for example logs still pending validation or missing payout details.</div>` : ''}
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Contractor</th><th>Hours</th><th>Rate</th><th>Payout</th><th>Pay to</th><th></th></tr></thead>
+        <tbody>${run.slips.length ? run.slips.map(sl => `<tr><td class="nm">${esc(sl.name)}<small>${esc(sl.empId)} · ${sl.counts.daysWorked} days</small>${sl.warnings.length ? `<div class="warn">${sl.warnings.map(esc).join('<br>')}</div>` : ''}</td>
+          <td class="tnum">${sl.hours}h</td><td class="tnum">${sl.rate ? usd(sl.rate) : '—'}</td>
+          <td class="tnum" style="color:var(--navy)">${usd(sl.net)}${sl.adj && (sl.adj.bonus || sl.adj.reimbursement || sl.adj.deduction) ? '<div class="small muted">incl. adjustments</div>' : ''}</td>
+          <td class="small" style="max-width:240px;word-break:break-all">${sl.payoutDetails ? `<b>${esc(sl.payoutMethod)}</b><br>${/^https:\/\//.test(sl.payoutDetails) ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">${esc(sl.payoutDetails)}</a>` : esc(sl.payoutDetails)}` : '<span class="warn">Not set</span>'}</td>
+          <td><div class="acts"><button class="bt xs" data-view="${esc(sl.empId)}">View</button>${draft ? `<button class="bt xs" data-adj="${esc(sl.empId)}">Adjust</button>` : ''}</div></td></tr>`).join('')
+          : `<tr><td colspan="6" class="empty">No active contractors.</td></tr>`}</tbody></table></div>`;
+  }
+  function wireRun(run) {
+    const act = async (btn, fn, msg) => { busy(btn, true, '<span class="spinner" style="border-color:rgba(0,0,0,.15);border-top-color:var(--blue)"></span>'); try { await fn(); if (msg) toast(msg, 3200); pageRun(); } catch (e) { toast(e.message, 4000); busy(btn, false); } };
+    const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+    on('prRecalc', e => act(e.currentTarget, () => api('adminCalcRun', { runId: run.runId }), 'Recalculated'));
+    on('prFin', () => confirmBox('Finalize this pay run?', 'Amounts are locked. You can still reopen it before you release the payslips.', 'Finalize', async () => {
+      await api('adminRunStatus', { runId: run.runId, status: 'Finalized' }); toast('Pay run finalized'); pageRun(); }, false));
+    on('prReopen', e => act(e.currentTarget, () => api('adminRunStatus', { runId: run.runId, status: 'Draft' }), 'Reopened as draft'));
+    on('prDel', () => confirmBox('Delete this draft pay run?', 'Its calculations and adjustments are removed. Attendance isn’t affected.', 'Delete', async () => {
+      await api('adminDeleteRun', { runId: run.runId }); PR.runId = ''; toast('Pay run deleted'); pageRun(); }));
+    on('prRel', () => confirmBox('Release payslips?', `Each of the ${run.slips.length} contractor${run.slips.length === 1 ? '' : 's'} gets their payslip by email, and it appears on their My Payroll page. This doesn’t send money: pay them through Wise or Stripe as usual. This can’t be undone.`, 'Release payslips', async () => {
+      const r = await api('adminReleaseRun', { runId: run.runId, link: location.origin + location.pathname });
+      toast(`Payslips released · ${r.sent} emailed${r.failed ? ', ' + r.failed + ' failed' : ''}`, 4000); pageRun(); }, false));
+    on('prCsv', () => {
+      const rows = [['Contractor ID', 'Name', 'Email', 'Period start', 'Period end', 'Days worked', 'Hours', 'Hourly rate (USD)', 'Gross (USD)', 'Deductions (USD)', 'Payout (USD)', 'Payout method', 'Payout details']];
+      run.slips.forEach(sl => rows.push([sl.empId, sl.name, sl.email, run.from, run.to, sl.counts.daysWorked, sl.hours, sl.rate, sl.gross, sl.totalDeductions, sl.net, sl.payoutMethod, sl.payoutDetails]));
+      downloadCSV(`SBS payroll ${run.from} to ${run.to}.csv`, rows);
+    });
+    document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => showSlip(run.slips.find(s => s.empId === b.dataset.view), true));
+    document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => {
+      const sl = run.slips.find(s => s.empId === b.dataset.adj);
+      openForm({
+        title: `Adjust ${sl.name}`, values: sl.adj,
+        message: '<span class="small muted">Adjustments apply to this pay run only. Amounts are in USD.</span>',
+        fields: [{ k: 'bonus', label: 'Bonus ($)', type: 'number', min: 0 }, { k: 'bonusLabel', label: 'Bonus label', placeholder: 'e.g. Performance bonus' },
+          { k: 'reimbursement', label: 'Reimbursement ($)', type: 'number', min: 0 }, { k: 'reimbursementLabel', label: 'Reimbursement label', placeholder: 'e.g. Software subscription' },
+          { k: 'deduction', label: 'Deduction ($)', type: 'number', min: 0 }, { k: 'deductionLabel', label: 'Deduction label', placeholder: 'e.g. Advance repayment' },
+          { k: 'note', label: 'Note (admins only)', type: 'textarea' }],
+        onSubmit: async v => { await api('adminAdjust', { runId: run.runId, empId: sl.empId, adj: v }); toast('Adjustment saved'); pageRun(); },
+      });
+    });
+  }
+  const PAGES = { attendance: pageAttendance, leave: pageLeave, team: pageTeam, logs: pageLogs, summary: pageSummary, leaves: pageLeaves, employees: pageEmployees,
+    calendar: pageCalendar, requests: pageRequests, payroll: pagePayroll, payout: pagePayout, corrections: pageCorrections,
+    holidays: pageHolidays, run: pageRun };
 
   // ---------------- Boot ----------------
   function start() {
