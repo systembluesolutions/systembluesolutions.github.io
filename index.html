@@ -654,7 +654,8 @@
   const hmMin = m => m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '—';
   const t12 = hhmm => { if (!hhmm) return '—'; const [h, m] = hhmm.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return fmtTime(d); };
   const toMin = hhmm => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return h * 60 + m; };
-  const shiftLen = e => { let l = toMin(e.shiftEnd) - toMin(e.shiftStart); if (l <= 0) l += 1440; return l; };
+  const isFlex = e => !e.shiftStart;
+  const shiftLen = e => { if (isFlex(e)) return 0; let l = toMin(e.shiftEnd) - toMin(e.shiftStart); if (l <= 0) l += 1440; return l; };
 
   // ---------------- UI helpers ----------------
   function toast(msg, ms = 2200) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), ms); }
@@ -847,8 +848,8 @@
     const map = { off: ['off', 'Not shifted in'], on: ['on', 'On shift'], break: ['brk', 'On break'], done: ['done', 'Shift complete'] };
     $('statusChip').className = 'chip ' + map[st][0];
     $('statusText').textContent = map[st][1];
-    $('shiftLabel').innerHTML = `<b>Shift ${esc(t12(e.shiftStart))} – ${esc(t12(e.shiftEnd))}</b> · ${esc(e.breakMin)}m break${e.department ? ' · ' + esc(e.department) : ''}`;
-    $('targetL').textContent = 'Target ' + hm((shiftLen(e) - e.breakMin) * 60000);
+    $('shiftLabel').innerHTML = (isFlex(e) ? '<b>Flexible schedule</b>' : `<b>Shift ${esc(t12(e.shiftStart))} – ${esc(t12(e.shiftEnd))}</b> · ${esc(e.breakMin)}m break`) + (e.department ? ' · ' + esc(e.department) : '');
+    $('targetL').textContent = isFlex(e) ? 'Flexible hours' : 'Target ' + hm((shiftLen(e) - e.breakMin) * 60000);
 
     const acts = ME.allowed || [];
     $('actions').innerHTML = !acts.length
@@ -873,7 +874,7 @@
     $('logRows').innerHTML = logs.length ? logs.map(l => {
       const a = ACTIONS[l.type];
       let p = '';
-      if (day && l.type === 'shift_in') p = day.lateMin ? badge('late', `Late ${day.lateMin}m`) + ' ' : badge('ontime', 'On time') + ' ';
+      if (day && l.type === 'shift_in') p = isFlex(ME.emp) ? badge('ontime', 'Present') + ' ' : day.lateMin ? badge('late', `Late ${day.lateMin}m`) + ' ' : badge('ontime', 'On time') + ' ';
       if (day && l.type === 'shift_out') p = day.earlyMin ? badge('early', `Early out ${day.earlyMin}m`) + ' ' : badge('ontime', 'Completed') + ' ';
       return `<tr>
         <td><div class="type"><i style="background:${a.color}"></i>${a.label}</div></td>
@@ -916,9 +917,9 @@
     $('worked').textContent = hm(worked);
     $('stBreak').textContent = hm(brk).replace(/^0h /, '');
     const target = (shiftLen(ME.emp) - ME.emp.breakMin) * 60000;
-    $('barFill').style.width = Math.min(100, worked / target * 100) + '%';
+    $('barFill').style.width = (target > 0 ? Math.min(100, worked / target * 100) : (worked > 0 ? 100 : 0)) + '%';
     const first = ok.find(l => l.type === 'shift_in');
-    $('stOut').textContent = first ? fmtTime(first.at + (shiftLen(ME.emp) + Math.max(0, brk / 60000 - ME.emp.breakMin)) * 60000) : t12(ME.emp.shiftEnd);
+    $('stOut').textContent = isFlex(ME.emp) ? '—' : first ? fmtTime(first.at + (shiftLen(ME.emp) + Math.max(0, brk / 60000 - ME.emp.breakMin)) * 60000) : t12(ME.emp.shiftEnd);
   }
 
   // ---------------- Location ----------------
@@ -1008,7 +1009,7 @@
       $('sTitle').textContent = a.done;
       $('sTime').textContent = saved.time;
       let p = '';
-      if (day && saved.type === 'shift_in') p = day.lateMin ? badge('late', `Late ${day.lateMin}m`) : badge('ontime', 'On time');
+      if (day && saved.type === 'shift_in') p = isFlex(ME.emp) ? badge('ontime', 'Present') : day.lateMin ? badge('late', `Late ${day.lateMin}m`) : badge('ontime', 'On time');
       if (day && saved.type === 'shift_out') p = day.earlyMin ? badge('early', `Early out ${day.earlyMin}m`) : badge('ontime', 'Completed');
       $('sMeta').innerHTML = `${fmtLong(saved.at)}${p ? ' · ' + p : ''}`;
       $('sImg').src = pending.photo;
@@ -1153,7 +1154,7 @@
   async function loadEmps(force) { if (!ADMIN.emps || force) ADMIN.emps = await api('adminEmployees'); return ADMIN.emps; }
   const errBox = e => `<div class="note" style="background:var(--red-50);border-color:#F6C9C9;color:#991B1B">${esc(e.message)}</div>`;
   const ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const schedText = e => `${t12(e.shiftStart)} – ${t12(e.shiftEnd)}${e.restDays ? ` · ${esc(e.restDays.split(',').sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join(', '))} off` : ''}`;
+  const schedText = e => `${isFlex(e) ? 'Flexible' : t12(e.shiftStart) + ' – ' + t12(e.shiftEnd)}${e.restDays ? ` · ${esc(e.restDays.split(',').sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join(', '))} off` : ''}`;
 
   // ---- Team Today ----
   async function pageTeam() {
@@ -1399,7 +1400,7 @@
           <tbody>${emps.length ? emps.map(e => `<tr>
             <td class="nm">${esc(e.name)}<small>${esc(e.id)}${e.startDate ? ' · since ' + fmtKeyShort(e.startDate) : ''}</small></td>
             <td class="small">${esc(e.email)}</td><td>${esc(e.department || '—')}</td>
-            <td class="small">${schedText(e)}<br><span class="muted">${e.breakMin}m break · ${e.graceMin}m grace</span></td>
+            <td class="small">${schedText(e)}<br><span class="muted">${isFlex(e) ? 'No late marks' : `${e.breakMin}m break · ${e.graceMin}m grace`}</span></td>
             <td class="hide-sm small muted">${esc(e.timezone)}</td>
             <td class="small">${e.rate ? `${usd(e.rate)}/hr` : '<span class="warn">No rate</span>'}<br>${e.payoutDetails ? `<span class="muted">${esc(e.payoutMethod)}</span>` : '<span class="warn">No payout details</span>'}</td>
             <td>${e.active === 'No' ? badge('grey', 'Inactive') : e.role === 'Admin' ? badge('blue', 'Admin') : badge('ontime', 'Employee')}</td>
@@ -1421,15 +1422,16 @@
     const tzs = TZS.includes(e?.timezone) || !e ? TZS : [e.timezone, ...TZS];
     openForm({
       title: e ? `Edit ${e.name}` : 'Add employee',
-      values: e ? Object.assign({}, e, { access: e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee' })
-                : { shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'Asia/Manila', access: 'Employee', startDate: localKey(), payoutMethod: '' },
+      values: e ? Object.assign({}, e, { access: e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee', schedType: isFlex(e) ? 'Flexible' : 'Fixed' })
+                : { schedType: 'Flexible', shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'Asia/Manila', access: 'Employee', startDate: localKey(), payoutMethod: '' },
       fields: [
         { k: 'name', label: 'Full name', required: true, placeholder: 'e.g. Maria Santos' },
         { k: 'id', label: 'Employee ID', placeholder: 'Leave blank for next SBS-###', help: '' },
         { k: 'email', label: 'Sign-in email', type: 'email', required: true, placeholder: 'name@example.com' },
         { k: 'department', label: 'Department or role', placeholder: 'e.g. GHL VA, Sales' },
-        { k: 'shiftStart', label: 'Shift start', type: 'time', required: true },
-        { k: 'shiftEnd', label: 'Shift end', type: 'time', required: true },
+        { k: 'schedType', label: 'Schedule', type: 'select', full: true, options: [['Flexible', 'Flexible (no set hours, no late marks)'], ['Fixed', 'Fixed hours (marks late and early)']] },
+        { k: 'shiftStart', label: 'Shift start (fixed only)', type: 'time' },
+        { k: 'shiftEnd', label: 'Shift end (fixed only)', type: 'time' },
         { k: 'breakMin', label: 'Break (minutes)', type: 'number', min: 0, max: 240 },
         { k: 'graceMin', label: 'Late grace (minutes)', type: 'number', min: 0, max: 120 },
         { k: 'restDays', label: 'Rest days', type: 'days' },
