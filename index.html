@@ -1712,6 +1712,11 @@
             <h3 style="font-size:14px">Schedule</h3>
             <p class="small muted" style="margin:4px 0 10px">Cutoffs fall every 2 weeks on the same Fridays as <b>${fmtKey(list.anchor)}</b>. Change it if your cycle is on the other Friday.</p>
             <div class="toolbar" style="padding:0;border:0"><label class="f">A cutoff Friday<input class="in" type="date" id="prAnchor" value="${list.anchor}"></label><button class="bt" id="prAnchorSave">Save schedule</button></div>
+          </div>
+          <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
+            <h3 style="font-size:14px">Invoices</h3>
+            <p class="small muted" style="margin:4px 0 10px">Contractor invoices are addressed to this. Add the company address or tax details if you need them on invoices.</p>
+            <div class="toolbar" style="padding:0;border:0;align-items:flex-end"><label class="f" style="flex:1;min-width:240px">Bill to<textarea class="in" id="prBillTo" rows="3" style="resize:vertical">${esc(list.billTo || 'System Blue Solutions')}</textarea></label><button class="bt" id="prBillSave">Save</button></div>
           </div></div>` : runView(run)}
       </section></div>`;
     $('prNew').onclick = () => { PR.runId = ''; pageRun(); };
@@ -1720,6 +1725,11 @@
       $('prCalc').onclick = async e => {
         busy(e.currentTarget, true, '<span class="spinner"></span> Calculating…'); $('prErr').textContent = '';
         try { const r = await api('adminCreateRun', { end: $('prEnd').value }); PR.runId = r.runId; pageRun(); }
+        catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
+      };
+      $('prBillSave').onclick = async e => {
+        busy(e.currentTarget, true, 'Saving…'); $('prErr').textContent = '';
+        try { await api('adminPaySettings', { billTo: $('prBillTo').value }); toast('Invoice details saved'); pageRun(); }
         catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
       };
       $('prAnchorSave').onclick = async e => {
@@ -1731,6 +1741,30 @@
     }
     wireRun(run);
   }
+  const invStage = run => run.status === 'Released' ? 'paid' : 'review';
+  function invNote(run, empId) {
+    const x = (run.invoices || {})[empId] || {};
+    const t = [];
+    if (x.review) t.push('Invoice for review sent ' + fmtDate(x.review));
+    if (x.paid) t.push('Paid invoice sent ' + fmtDate(x.paid));
+    return t.length ? `<div class="small muted" style="margin-top:4px;word-break:normal;min-width:150px">${t.join('<br>')}</div>` : '';
+  }
+  async function previewInvoice(run, sl) {
+    const stage = invStage(run);
+    let pv;
+    try { pv = await api('adminInvoicePreview', { runId: run.runId, empId: sl.empId, stage }); } catch (e) { toast(e.message, 4000); return; }
+    openForm({
+      title: `Invoice ${pv.invoiceNo}`, wide: true,
+      message: `<div class="small muted" style="margin-bottom:8px">${stage === 'paid' ? 'Marked <b>PAID</b>. Goes out after payroll as a receipt.' : 'Marked <b>FOR REVIEW</b>. Goes out before payroll so they can check their hours.'} Sent to <b>${esc(pv.email || 'no email on file')}</b> with a PDF copy.</div>
+        <iframe title="Invoice preview" style="width:100%;height:520px;border:1px solid var(--line);border-radius:10px;background:#fff" srcdoc="${esc('<!doctype html><html><body style="margin:0;padding:12px;background:#F4F6FB">' + pv.html + '</body></html>')}"></iframe>`,
+      submitLabel: pv.email ? 'Email this invoice' : 'Close',
+      onSubmit: async () => {
+        if (!pv.email) return;
+        const r = await api('adminSendInvoices', { runId: run.runId, empIds: [sl.empId], stage });
+        toast(r.sent ? `Invoice emailed to ${pv.email}` : 'Couldn’t send the invoice', 3500); pageRun();
+      },
+    });
+  }
   function runView(run) {
     const t = run.totals || {}, draft = run.status === 'Draft';
     return `<div style="padding:16px 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)">
@@ -1739,6 +1773,7 @@
         <div class="acts">
           ${draft ? `<button class="bt" id="prRecalc">Recalculate</button><button class="bt no" id="prDel">Delete</button><button class="bt pri" id="prFin">Finalize</button>` : ''}
           ${run.status === 'Finalized' ? `<button class="bt" id="prReopen">Reopen</button><button class="bt pri" id="prRel">Release payslips</button>` : ''}
+          ${run.slips.length ? `<button class="bt" id="prInv">Send invoices</button>` : ''}
           <button class="bt" id="prCsv">Download CSV</button>
         </div></div>
       <div class="tiles" style="padding:16px 20px">
@@ -1754,8 +1789,8 @@
         <tbody>${run.slips.length ? run.slips.map(sl => `<tr><td class="nm">${esc(sl.name)}<small>${esc(sl.empId)} · ${sl.counts.daysWorked} days</small>${sl.warnings.length ? `<div class="warn">${sl.warnings.map(esc).join('<br>')}</div>` : ''}</td>
           <td class="tnum">${sl.hours}h</td><td class="tnum">${sl.rate ? usd(sl.rate) : '—'}</td>
           <td class="tnum" style="color:var(--navy)">${usd(sl.net)}${sl.adj && (sl.adj.bonus || sl.adj.reimbursement || sl.adj.deduction) ? '<div class="small muted">incl. adjustments</div>' : ''}</td>
-          <td class="small" style="max-width:240px;word-break:break-all">${sl.payoutDetails ? `<b>${esc(sl.payoutMethod)}</b><br>${/^https:\/\//.test(sl.payoutDetails) ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">${esc(sl.payoutDetails)}</a>` : esc(sl.payoutDetails)}` : '<span class="warn">Not set</span>'}</td>
-          <td><div class="acts"><button class="bt xs" data-view="${esc(sl.empId)}">View</button>${draft ? `<button class="bt xs" data-adj="${esc(sl.empId)}">Adjust</button>` : ''}</div></td></tr>`).join('')
+          <td class="small" style="max-width:240px;word-break:break-all">${sl.payoutDetails ? `<b>${esc(sl.payoutMethod)}</b><br>${/^https:\/\//.test(sl.payoutDetails) ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">${esc(sl.payoutDetails)}</a>` : esc(sl.payoutDetails)}` : '<span class="warn">Not set</span>'}${invNote(run, sl.empId)}</td>
+          <td><div class="acts"><button class="bt xs" data-view="${esc(sl.empId)}">View</button><button class="bt xs" data-inv="${esc(sl.empId)}">Invoice</button>${draft ? `<button class="bt xs" data-adj="${esc(sl.empId)}">Adjust</button>` : ''}</div></td></tr>`).join('')
           : `<tr><td colspan="6" class="empty">No active contractors.</td></tr>`}</tbody></table></div>`;
   }
   function wireRun(run) {
@@ -1776,6 +1811,19 @@
       downloadCSV(`SBS payroll ${run.from} to ${run.to}.csv`, rows);
     });
     document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => showSlip(run.slips.find(s => s.empId === b.dataset.view), true));
+    document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => previewInvoice(run, run.slips.find(s => s.empId === b.dataset.inv)));
+    on('prInv', () => {
+      const stage = invStage(run), n = run.slips.filter(s => s.net > 0 && s.email).length;
+      confirmBox(stage === 'paid' ? 'Send paid invoices?' : 'Send invoices for review?',
+        (stage === 'paid'
+          ? `Each contractor with a payout above $0 gets an invoice marked PAID for this period, with a PDF copy, as their receipt.`
+          : `Each contractor with a payout above $0 gets an invoice marked FOR REVIEW, with a PDF copy, so they can check their hours before payday. If you change hours or adjustments afterwards, send it again.`)
+        + `<br><br><b>${n}</b> contractor${n === 1 ? '' : 's'} will get one. Use the Invoice button on a row to preview it or send to one person.`,
+        stage === 'paid' ? 'Send paid invoices' : 'Send invoices', async () => {
+          const r = await api('adminSendInvoices', { runId: run.runId, stage });
+          toast(`Invoices sent · ${r.sent} emailed${r.failed ? ', ' + r.failed + ' failed' : ''}${r.skipped ? ', ' + r.skipped + ' at $0 skipped' : ''}`, 4500); pageRun();
+        }, false);
+    });
     document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => {
       const sl = run.slips.find(s => s.empId === b.dataset.adj);
       openForm({
