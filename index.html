@@ -752,7 +752,7 @@
     $('loginEmail').value = store.get('sbs-email') || ''; $('emailErr').textContent = '';
     setTimeout(() => $('loginEmail').focus(), 50);
   }
-  function signedOut() { TOKEN = null; ME = null; store.del('sbs-token'); clearInterval(teamTimer); $('consentView').hidden = true; showLogin(); }
+  function signedOut() { TOKEN = null; ME = null; store.del('sbs-token'); store.del('sbs-me'); clearInterval(teamTimer); $('consentView').hidden = true; showLogin(); }
   $('emailForm').onsubmit = async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
@@ -827,7 +827,8 @@
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);
-  async function refreshMe() { try { ME = await api('me'); renderNav(); renderUser(); } catch (e) {} }
+  function saveMe() { try { store.set('sbs-me', JSON.stringify({ t: TOKEN, at: Date.now(), me: ME })); } catch (e) {} }
+  async function refreshMe() { try { ME = await api('me'); saveMe(); renderNav(); renderUser(); } catch (e) {} }
 
   // ================================================================
   //  EMPLOYEE: Home
@@ -1778,7 +1779,7 @@
         <div><div style="font-weight:700;font-size:16px">${esc(runName(run))} ${badge(RUN_BADGE[run.status] || 'grey', run.status)}</div>
           <div class="small muted">${fmtKey(run.from)} – ${fmtKey(run.to)} · Payday ${fmtKey(run.payDate)}${run.releasedAt ? ' · Released ' + fmtDate(Number(run.releasedAt)) : ''}</div></div>
         <div class="acts">
-          ${draft ? `<button class="bt" id="prRecalc">Recalculate</button><button class="bt no" id="prDel">Delete</button><button class="bt pri" id="prFin">Finalize</button>` : ''}
+          ${draft ? `<button class="bt no" id="prDel">Delete</button><button class="bt pri" id="prFin">Finalize</button>` : ''}
           ${run.status === 'Finalized' ? `<button class="bt" id="prReopen">Reopen</button><button class="bt pri" id="prRel">Release payslips</button>` : ''}
           ${run.slips.length ? `<button class="bt" id="prInv">Send invoices</button>` : ''}
           <button class="bt" id="prCsv">Download CSV</button>
@@ -1790,6 +1791,10 @@
         <div class="tile"><div class="k">Deductions</div><div class="v" style="font-size:20px">${usd(t.deductions)}</div></div>
         <div class="tile"><div class="k">Total payout</div><div class="v" style="font-size:20px;color:var(--navy)">${usd(t.net)}</div></div>
       </div>
+      ${run.status !== 'Released' ? `<div class="small muted" style="margin:-6px 20px 14px">Updates automatically whenever hours, leave or rates change · last updated ${fmtDate(Number(run.updatedAt))}, ${fmtTime(Number(run.updatedAt))}</div>` : ''}
+      ${(run.changes || []).length ? `<div class="note" style="margin:0 20px 16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">
+        <b>Hours changed after these payslips were released.</b> Released pay doesn't change, so settle the difference in the next pay run with a bonus or deduction:<br>
+        ${run.changes.map(c => `${esc(c.name)}: paid for ${c.paidHours}h, now ${c.hours}h (${c.diff >= 0 ? '+' : '−'}${usd(Math.abs(c.diff))})`).join('<br>')}</div>` : ''}
       ${t.warnings ? `<div class="note" style="margin:0 20px 16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">${t.warnings} warning${t.warnings > 1 ? 's' : ''} below. Check them before you finalize, for example logs still pending validation or missing payout details.</div>` : ''}
       <div style="overflow-x:auto"><table>
         <thead><tr><th>Contractor</th><th>Hours</th><th>Rate</th><th>Payout</th><th>Pay to</th><th></th></tr></thead>
@@ -1804,7 +1809,7 @@
     const act = async (btn, fn, msg) => { busy(btn, true, '<span class="spinner" style="border-color:rgba(0,0,0,.15);border-top-color:var(--blue)"></span>'); try { await fn(); if (msg) toast(msg, 3200); pageRun(); } catch (e) { toast(e.message, 4000); busy(btn, false); } };
     const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
     on('prRecalc', e => act(e.currentTarget, () => api('adminCalcRun', { runId: run.runId }), 'Recalculated'));
-    on('prFin', () => confirmBox('Finalize this pay run?', 'Amounts are locked. You can still reopen it before you release the payslips.', 'Finalize', async () => {
+    on('prFin', () => confirmBox('Finalize this pay run?', 'Adjustments are locked. Hours still update automatically if attendance changes, until you release the payslips. You can reopen it to change adjustments.', 'Finalize', async () => {
       await api('adminRunStatus', { runId: run.runId, status: 'Finalized' }); toast('Pay run finalized'); pageRun(); }, false));
     on('prReopen', e => act(e.currentTarget, () => api('adminRunStatus', { runId: run.runId, status: 'Draft' }), 'Reopened as draft'));
     on('prDel', () => confirmBox('Delete this draft pay run?', 'Its calculations and adjustments are removed. Attendance isn’t affected.', 'Delete', async () => {
@@ -1876,7 +1881,15 @@
     if (!API_URL) { $('setupView').hidden = false; return; }
     if (!TOKEN) return showLogin();
     $('app').hidden = false; $('page-other').hidden = false; $('page-other').innerHTML = '<div class="loading">Signing you in…</div>';
-    try { ME = await api('me'); start(); }
+    // Open straight away with the profile saved on the last visit, then refresh it from the server.
+    let cached = null;
+    try { const c = JSON.parse(store.get('sbs-me') || 'null'); if (c && c.t === TOKEN && Date.now() - c.at < 864e5) cached = c.me; } catch (e) {}
+    if (cached) {
+      ME = cached; start();
+      try { ME = await api('me'); saveMe(); renderNav(); renderUser(); if (PAGE === 'home') renderHome(); } catch (e) {}
+      return;
+    }
+    try { ME = await api('me'); saveMe(); start(); }
     catch (e) { if (TOKEN) { $('page-other').innerHTML = errBox(e) + '<div style="padding:12px 0"><button class="bt" onclick="location.reload()">Try again</button></div>'; } }
   }
   setInterval(() => { if (PAGE === 'home') tick(); }, 1000);
