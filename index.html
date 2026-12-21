@@ -1462,6 +1462,11 @@
   //  EMPLOYEE: Calendar
   // ================================================================
   const CAL = { month: localKey().slice(0, 7) };
+  // Payroll schedule: 14-day periods ending on a cutoff Friday; payday is `delay` days after the cutoff.
+  const payInfo = () => (ME && ME.pay) || { anchor: '2026-12-25', delay: 7 };
+  const isCutoffDay = k => { const d = Math.round((keyToDate(k) - keyToDate(payInfo().anchor)) / 864e5); return ((d % 14) + 14) % 14 === 0; };
+  const isPayday = k => isCutoffDay(addDays(k, -payInfo().delay));
+  const nextPayday = () => { const t = localKey(); for (let i = 0; i < 28; i++) { const k = addDays(t, i); if (isPayday(k)) return k; } return ''; };
   async function pageCalendar() {
     const box = $('page-other');
     const [y, m] = CAL.month.split('-').map(Number);
@@ -1477,9 +1482,11 @@
     box.innerHTML = `<section class="card">
       <div class="card-h"><div style="display:flex;gap:8px;align-items:center"><button class="bt xs" id="calPrev">‹</button><h3 style="min-width:150px;text-align:center">${title}</h3><button class="bt xs" id="calNext">›</button></div>
         <button class="bt xs" id="calToday">This month</button></div>
+      ${(() => { const pd = nextPayday(); if (!pd) return ''; const co = addDays(pd, -payInfo().delay);
+        return `<div class="small" style="padding:12px 20px;border-bottom:1px solid var(--line);line-height:2">${badge('blue', 'Payday')}&nbsp; Next payday is <b>${fmtKey(pd)}</b>, for work from ${fmtKeyShort(addDays(co, -13))} to ${fmtKeyShort(co)}. &nbsp;${badge('grey', 'Payroll cutoff')}&nbsp; Pay periods close every other Friday.</div>`; })()}
       <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="hd">${x}</div>`).join('')}
         ${cells.map(k => { const d = by[k], out = !d; return `<div class="cd ${out ? 'out' : ''} ${k === today ? 'today' : ''}"><div class="dnum">${keyToDate(k).getDate()}</div>
-          ${d ? `${d.code && d.code !== 'S' && d.code !== '-' ? codeBadge(d) : ''}${d.in ? `<div class="times muted">${esc(d.in)}${d.out ? ' – ' + esc(d.out) : ''}</div>` : ''}${d.holiday && d.code !== 'H' ? `<div class="times">${badge('purple', d.holiday)}</div>` : ''}` : ''}</div>`; }).join('')}
+          ${d ? `${d.code && d.code !== 'S' && d.code !== '-' ? codeBadge(d) : ''}${d.in ? `<div class="times muted">${esc(d.in)}${d.out ? ' – ' + esc(d.out) : ''}</div>` : ''}${d.holiday && d.code !== 'H' ? `<div class="times">${badge('purple', d.holiday)}</div>` : ''}${isPayday(k) ? badge('blue', 'Payday') : ''}${isCutoffDay(k) ? badge('grey', 'Payroll cutoff') : ''}` : ''}</div>`; }).join('')}
       </div></section>`;
     const go = n => { const dt = new Date(y, m - 1 + n, 1); CAL.month = localKey(dt).slice(0, 7); pageCalendar(); };
     $('calPrev').onclick = () => go(-1); $('calNext').onclick = () => go(1);
