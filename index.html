@@ -536,7 +536,7 @@
       <div class="s-meta" id="sMeta">—</div>
       <div class="card s-card">
         <img id="sImg" alt="" />
-        <div><div style="font-weight:600" id="sCardT">Recorded</div><div style="font-size:12px;color:var(--muted);margin-top:2px" id="sCardS">Sent to your admin for validation</div></div>
+        <div><div style="font-weight:600" id="sCardT">Recorded</div><div style="font-size:12px;color:var(--muted);margin-top:2px" id="sCardS">Saved to your attendance</div></div>
       </div>
       <button class="btn fill" id="sDone">Done</button>
     </div>
@@ -869,7 +869,7 @@
                  <span class="ai" style="background:${a.color}1a;color:${a.color}">${svg(ICONS[a.icon])}</span>
                  <span><div class="al">${a.label}</div><div class="as">${a.sub}</div></span></button>`;
         }).join('');
-    $('actions').innerHTML += `<div class="hint">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', 14)} Your photo, time and location go to your admin for validation.</div>`;
+    $('actions').innerHTML += `<div class="hint">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', 14)} Your photo, time and location are saved to your attendance.</div>`;
     $('actions').querySelectorAll('[data-type]').forEach(b => b.onclick = () => openFlow(b.dataset.type));
 
     const logs = (ME.shift || []).slice().sort((a, b) => a.at - b.at);
@@ -1018,7 +1018,7 @@
       $('sMeta').innerHTML = `${fmtLong(saved.at)}${p ? ' · ' + p : ''}`;
       $('sImg').src = pending.photo;
       $('sCardT').textContent = `${a.label} recorded`;
-      $('sCardS').textContent = saved.type === 'shift_out' ? `Worked ${hm(totals(shiftLogs(), saved.at).worked)} · sent for validation` : 'Photo, time and location sent for validation';
+      $('sCardS').textContent = saved.type === 'shift_out' ? `Worked ${hm(totals(shiftLogs(), saved.at).worked)} · saved` : 'Photo, time and location saved';
       renderHome();
       step('done');
     } catch (err) { $('cErr').textContent = err.message; }
