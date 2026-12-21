@@ -628,7 +628,7 @@
     R:   { t: 'Rest day',         b: 'grey',   cell: 'off', x: '' },
     S:   { t: 'Scheduled',        b: 'grey',   cell: 'S',   x: 'S' },
     NY:  { t: 'Not in yet',       b: 'grey',   cell: 'S',   x: '–' },
-    '-': { t: 'Before start date', b: 'grey',  cell: 'S',   x: '' },
+    '-': { t: 'Not tracked', b: 'grey',  cell: 'S',   x: '' },
     H:   { t: 'Holiday',          b: 'purple', cell: 'H',   x: 'H' },
   };
   const usd = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1486,7 +1486,7 @@
         return `<div class="small" style="padding:12px 20px;border-bottom:1px solid var(--line);line-height:2">${badge('blue', 'Payday')}&nbsp; Next payday is <b>${fmtKey(pd)}</b>, for work from ${fmtKeyShort(addDays(co, -13))} to ${fmtKeyShort(co)}. &nbsp;${badge('grey', 'Payroll cutoff')}&nbsp; Pay periods close every other Friday.</div>`; })()}
       <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="hd">${x}</div>`).join('')}
         ${cells.map(k => { const d = by[k], out = !d; return `<div class="cd ${out ? 'out' : ''} ${k === today ? 'today' : ''}"><div class="dnum">${keyToDate(k).getDate()}</div>
-          ${d ? `${d.code && d.code !== 'S' && d.code !== '-' ? codeBadge(d) : ''}${d.in ? `<div class="times muted">${esc(d.in)}${d.out ? ' – ' + esc(d.out) : ''}</div>` : ''}${d.holiday && d.code !== 'H' ? `<div class="times">${badge('purple', d.holiday)}</div>` : ''}${isPayday(k) ? badge('blue', 'Payday') : ''}${isCutoffDay(k) ? badge('grey', 'Payroll cutoff') : ''}` : ''}</div>`; }).join('')}
+          ${d ? `${d.code && d.code !== 'S' && d.code !== '-' ? codeBadge(d) : ''}${d.in ? `<div class="times muted">${esc(d.in)}${d.out ? ' – ' + esc(d.out) : ''}</div>` : ''}${d.holiday && d.code !== 'H' ? `<div class="times">${badge('purple', d.holiday)}</div>` : ''}${k >= (payInfo().trackFrom || '') && isPayday(k) ? badge('blue', 'Payday') : ''}${k >= (payInfo().trackFrom || '') && isCutoffDay(k) ? badge('grey', 'Payroll cutoff') : ''}` : ''}</div>`; }).join('')}
       </div></section>`;
     const go = n => { const dt = new Date(y, m - 1 + n, 1); CAL.month = localKey(dt).slice(0, 7); pageCalendar(); };
     $('calPrev').onclick = () => go(-1); $('calNext').onclick = () => go(1);
