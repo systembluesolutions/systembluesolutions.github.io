@@ -315,10 +315,12 @@
       <div class="wm"><div class="wm1" style="color:var(--navy)">SYSTEM BLUE</div><div class="wm2">SOLUTIONS</div></div>
     </div>
     <form id="emailForm">
-      <h2>Sign in to Check-In</h2>
-      <p>Enter the work email your admin registered. We’ll email you a 6-digit code.</p>
+      <h2 id="loginTitle">Sign in to Check-In</h2>
+      <p id="loginSub">Enter your email. We’ll email you a 6-digit code. New here? Use the same steps to sign up.</p>
       <label for="loginEmail">Email</label>
       <input class="in" id="loginEmail" type="email" autocomplete="email" placeholder="name@example.com" required />
+      <div id="nameWrap" hidden><label for="loginName" style="margin-top:12px">Full name</label>
+      <input class="in" id="loginName" autocomplete="name" placeholder="First and last name" /></div>
       <div class="err" id="emailErr"></div>
       <button class="btn fill" type="submit" id="emailBtn">Email me a code</button>
     </form>
@@ -331,6 +333,11 @@
       <button class="btn fill" type="submit" id="codeBtn">Sign in</button>
       <button class="btn link" type="button" id="codeBack">Use a different email</button>
     </form>
+    <div id="pendingBox" hidden>
+      <h2>You’re signed up</h2>
+      <p>Thanks, <b id="pendName"></b>. Your account is waiting for your admin to approve it. You’ll get an email at <b id="pendEmail"></b> when it’s ready, and then you can sign in and check in.</p>
+      <button class="btn link" type="button" id="pendOut">Sign out</button>
+    </div>
   </div>
 </div>
 
@@ -748,23 +755,33 @@
   // ---------------- Sign in ----------------
   function showLogin() {
     $('app').hidden = true; $('setupView').hidden = true; $('loginView').hidden = false;
-    $('emailForm').hidden = false; $('codeForm').hidden = true;
+    $('emailForm').hidden = false; $('codeForm').hidden = true; $('pendingBox').hidden = true; setSignup(false);
     $('loginEmail').value = store.get('sbs-email') || ''; $('emailErr').textContent = '';
     setTimeout(() => $('loginEmail').focus(), 50);
   }
   function signedOut() { TOKEN = null; ME = null; store.del('sbs-token'); store.del('sbs-me'); clearInterval(teamTimer); $('consentView').hidden = true; showLogin(); }
+  // An email that isn't registered yet asks for a name, which signs the person up.
+  function setSignup(on) {
+    $('nameWrap').hidden = !on; $('loginName').required = on;
+    $('loginTitle').textContent = on ? 'Sign up for Check-In' : 'Sign in to Check-In';
+    $('loginSub').textContent = on ? 'This email is new here. Add your full name and we’ll email you a code to confirm it. Your admin approves new accounts.'
+      : 'Enter your email. We’ll email you a 6-digit code. New here? Use the same steps to sign up.';
+    $('emailBtn').textContent = on ? 'Sign up' : 'Email me a code';
+  }
+  $('loginEmail').oninput = () => { if (!$('nameWrap').hidden) setSignup(false); };
   $('emailForm').onsubmit = async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
     $('emailErr').textContent = '';
     busy($('emailBtn'), true, '<span class="spinner"></span> Sending…');
     try {
-      await api('requestCode', { email });
+      const res = await api('requestCode', { email, name: $('nameWrap').hidden ? '' : $('loginName').value.trim() });
+      if (res && res.needName) { setSignup(true); setTimeout(() => $('loginName').focus(), 50); return; }
       store.set('sbs-email', email);
       $('codeTo').textContent = email; $('loginCode').value = ''; $('codeErr').textContent = '';
       $('emailForm').hidden = true; $('codeForm').hidden = false; setTimeout(() => $('loginCode').focus(), 50);
     } catch (err) { $('emailErr').textContent = err.message; }
-    finally { busy($('emailBtn'), false); }
+    finally { busy($('emailBtn'), false); if (!$('nameWrap').hidden) $('emailBtn').textContent = 'Sign up'; }
   };
   $('codeForm').onsubmit = async e => {
     e.preventDefault();
@@ -778,6 +795,12 @@
     finally { busy($('codeBtn'), false); }
   };
   $('codeBack').onclick = () => { $('codeForm').hidden = true; $('emailForm').hidden = false; };
+  $('pendOut').onclick = async () => { try { await api('logout'); } catch (e) {} signedOut(); };
+  function showPending() {
+    $('app').hidden = true; $('consentView').hidden = true; $('loginView').hidden = false;
+    $('emailForm').hidden = true; $('codeForm').hidden = true; $('pendingBox').hidden = false;
+    $('pendName').textContent = ME.name || ''; $('pendEmail').textContent = ME.email || '';
+  }
   $('signOut').onclick = async () => { try { await api('logout'); } catch (e) {} signedOut(); };
 
   // ---------------- Shell ----------------
@@ -788,7 +811,7 @@
       const c = ME.counts || {};
       g.push({ g: 'Team Approvals', ic: 'admin', items: [['logs', 'Logs Validation', c.pendingLogs], ['leaves', 'Time Off', c.pendingLeaves], ['corrections', 'Attendance Corrections', c.pendingCorrections]] });
       g.push({ g: 'Team', ic: 'team', items: [['team', 'Team Today'], ['summary', 'Attendance Summary'], ['holidays', 'Holidays']] });
-      g.push({ g: 'Organization', ic: 'org', items: [['employees', 'Employees']] });
+      g.push({ g: 'Organization', ic: 'org', items: [['employees', 'Employees', c.pendingSignups]] });
       g.push({ g: 'Payroll', ic: 'pay', items: [['run', 'Run Payroll']] });
     }
     return g;
@@ -1408,7 +1431,7 @@
             <td class="small">${schedText(e)}<br><span class="muted">${isFlex(e) ? 'No late marks' : `${e.breakMin}m break · ${e.graceMin}m grace`}</span></td>
             <td class="hide-sm small muted">${esc(e.timezone)}</td>
             <td class="small">${e.rate ? `${usd(e.rate)}/hr` : '<span class="warn">No rate</span>'}<br>${e.payoutDetails ? `<span class="muted">${esc(e.payoutMethod)}</span>` : '<span class="warn">No payout details</span>'}</td>
-            <td>${e.active === 'No' ? badge('grey', 'Inactive') : e.role === 'Admin' ? badge('blue', 'Admin') : badge('ontime', 'Employee')}</td>
+            <td>${e.active === 'Pending' ? badge('pend', 'Waiting for approval') : e.active === 'No' ? badge('grey', 'Inactive') : e.role === 'Admin' ? badge('blue', 'Admin') : badge('ontime', 'Employee')}</td>
             <td>${e.consentVersion === ME.consentVersion && e.consentAt ? badge('ontime', 'Agreed ' + fmtDate(Number(e.consentAt))) : badge('pend', 'Not yet')}</td>
             <td><div class="acts"><button class="bt xs" data-edit="${esc(e.id)}">Edit</button><button class="bt xs no" data-del="${esc(e.id)}">Delete</button></div></td></tr>`).join('')
             : `<tr><td colspan="9" class="empty">No employees yet. Click <b>+ Add employee</b>.</td></tr>`}</tbody>
@@ -1427,7 +1450,7 @@
     const tzs = TZS.includes(e?.timezone) || !e ? TZS : [e.timezone, ...TZS];
     openForm({
       title: e ? `Edit ${e.name}` : 'Add employee',
-      values: e ? Object.assign({}, e, { access: e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee', schedType: isFlex(e) ? 'Flexible' : 'Fixed' })
+      values: e ? Object.assign({}, e, { access: e.active === 'Pending' ? 'Pending' : e.active === 'No' ? 'Inactive' : e.role === 'Admin' ? 'Admin' : 'Employee', schedType: isFlex(e) ? 'Flexible' : 'Fixed' })
                 : { schedType: 'Flexible', shiftStart: '08:00', shiftEnd: '17:00', breakMin: 60, graceMin: 5, restDays: 'Sat,Sun', timezone: 'America/New_York', access: 'Employee', startDate: localKey(), payoutMethod: '' },
       fields: [
         { k: 'name', label: 'Full name', required: true, placeholder: 'e.g. Maria Santos' },
@@ -1442,14 +1465,14 @@
         { k: 'restDays', label: 'Rest days', type: 'days' },
         { k: 'timezone', label: 'Time zone', type: 'select', options: tzs },
         { k: 'startDate', label: 'Start date', type: 'date', help: 'no “absent” before this' },
-        { k: 'access', label: 'Access', type: 'select', options: [['Employee', 'Employee'], ['Admin', 'Admin (can edit everything)'], ['Inactive', 'Inactive (can’t sign in)']] },
+        { k: 'access', label: 'Access', type: 'select', options: [['Employee', 'Employee'], ['Admin', 'Admin (can edit everything)'], ['Pending', 'Waiting for approval (signed up, can’t check in)'], ['Inactive', 'Inactive (can’t sign in)']] },
         { k: 'rate', label: 'Hourly rate (USD)', type: 'number', min: 0, placeholder: 'e.g. 6.50' },
         { k: 'payoutMethod', label: 'Payout method', type: 'select', options: [['', 'Not set'], ['Wise', 'Wise'], ['Stripe', 'Stripe']] },
         { k: 'payoutDetails', label: 'Wise or Stripe link, or account email', full: true, placeholder: 'Usually added by the contractor on their Payout Details page' },
         { k: 'notes', label: 'Notes', type: 'textarea', placeholder: 'Only admins see this' },
       ],
       onSubmit: async v => {
-        const emp = Object.assign({}, v, { role: v.access === 'Admin' ? 'Admin' : 'Employee', active: v.access === 'Inactive' ? 'No' : 'Yes' });
+        const emp = Object.assign({}, v, { role: v.access === 'Admin' ? 'Admin' : 'Employee', active: v.access === 'Inactive' ? 'No' : v.access === 'Pending' ? 'Pending' : 'Yes' });
         const saved = await api('adminSaveEmployee', { employee: emp, originalId: e?.id });
         toast(`${saved.name} saved as ${saved.id}`);
         if (e && ME.emp && e.id === ME.emp.id) await refreshMe();
@@ -1855,6 +1878,7 @@
 
   // ---------------- Boot ----------------
   function start() {
+    if (ME.pending) return showPending();
     $('loginView').hidden = true; $('setupView').hidden = true;
     if (ME.emp && !ME.consented) return showConsent();
     $('consentView').hidden = true; $('app').hidden = false;
