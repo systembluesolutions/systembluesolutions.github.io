@@ -312,6 +312,19 @@
   .slip .ln b{font-variant-numeric:tabular-nums}
   .slip .tot{display:flex;justify-content:space-between;padding:6px 0;font-weight:700}
   .warn{color:#A16207;font-size:12px}
+  .prsteps{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+  .prstep{display:flex;gap:12px;padding:16px 20px;border-right:1px solid var(--line);opacity:.65}
+  .prstep:last-child{border-right:0}
+  .prstep .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:#F1F3F7;color:#4B5563;flex:none}
+  .prstep.now{opacity:1;background:var(--blue-50)} .prstep.now .n{background:var(--blue);color:#fff}
+  .prstep.done{opacity:1} .prstep.done .n{background:var(--green);color:#fff}
+  .prnext{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 20px;flex-wrap:wrap}
+  .prtable tr.idle td{color:#9CA3AF} .prtable tr.idle .nm{color:#9CA3AF}
+  .prtable tfoot td{background:#F9FAFB;border-top:1px solid var(--line)}
+  .paylink{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+  .paylink a{color:var(--blue);font-weight:600} .paylink span{max-width:160px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
+  .prset summary{padding:16px 20px;font-weight:700;cursor:pointer}
+  @media (max-width:880px){.prsteps{grid-template-columns:1fr}.prstep{border-right:0;border-bottom:1px solid var(--line)}}
   .modal.form.wide{width:640px}
 </style>
 
@@ -1768,7 +1781,7 @@
   // ================================================================
   //  ADMIN: Run Payroll (hourly, USD, biweekly Friday cutoff)
   // ================================================================
-  const PR = { runId: '' };
+  const PR = { runId: '', fresh: false };
   const RUN_BADGE = { Draft: 'pend', Finalized: 'blue', Released: 'ontime' };
   const runName = r => `${fmtKeyShort(r.from)} – ${fmtKeyShort(r.to)}, ${r.to.slice(0, 4)}`;
   async function pageRun() {
@@ -1776,58 +1789,63 @@
     let list, run = null;
     try {
       list = await api('adminPayRuns');
+      // Open the newest pay run straight away, unless "New pay run" was chosen
+      if (!PR.runId && !PR.fresh && list.runs.length) PR.runId = list.runs[0].runId;
       if (PR.runId) run = await api('adminRun', { runId: PR.runId });
     } catch (e) { box.innerHTML = errBox(e); return; }
     if (PAGE !== 'run') return;
-    const step = !run ? 1 : run.status === 'Draft' ? 3 : run.status === 'Finalized' ? 4 : 6;
-    const steps = ['Choose period', 'Calculate', 'Review & adjust', 'Finalize', 'Release payslips'];
     const existing = {}; list.runs.forEach(r => existing[r.runId] = r.status);
-    box.innerHTML = `<div class="row2 split">
-      <section class="card">
-        <div class="card-h"><h3>Pay runs</h3><button class="bt xs pri" id="prNew">+ New</button></div>
-        <div class="runs">${list.runs.length ? list.runs.map(r => `<a href="#/run" data-run="${r.runId}" class="${run && run.runId === r.runId ? 'on' : ''}"><span><div style="font-weight:600;font-size:13px">${esc(runName(r))}</div><div class="small muted">${r.totals ? r.totals.hours + 'h · ' + usd(r.totals.net) : ''}</div></span>${badge(RUN_BADGE[r.status] || 'grey', r.status)}</a>`).join('') : '<div class="empty">No pay runs yet.</div>'}</div>
-      </section>
-      <section class="card">
-        <div class="stepper">${steps.map((s, i) => `<span class="${i + 1 < step ? 'done' : i + 1 === step || (step === 3 && i === 1) ? 'now' : ''}">${i + 1 < step ? '✓' : i + 1}. ${s}</span>`).join('')}</div>
-        ${!run ? `<div style="padding:20px">
-          <h3 style="font-size:15px">Start a pay run</h3>
-          <p class="small muted" style="margin:4px 0 14px">Pay periods are two weeks ending on a cutoff Friday, and payday is the Friday after. Pay is hours logged × each contractor’s hourly rate, in USD.</p>
-          <div class="toolbar" style="padding:0;border:0">
-            <label class="f">Pay period<select class="in" id="prEnd">${list.cutoffs.map(d => `<option value="${d}" ${d === list.current ? 'selected' : ''}>${fmtKeyShort(addDays(d, -13))} – ${fmtKeyShort(d)} · payday ${fmtKey(addDays(d, list.payDelay || 7))}${d === list.current ? ' (current)' : d > list.current ? ' (next)' : ''}${existing[d] ? ' · ' + existing[d] : ''}</option>`).join('')}</select></label>
-            <button class="bt pri" id="prCalc">Calculate payroll</button>
-          </div><div class="err" id="prErr"></div>
-          <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
-            <h3 style="font-size:14px">Schedule</h3>
-            <p class="small muted" style="margin:4px 0 10px">Cutoffs fall every 2 weeks on the same Fridays as <b>${fmtKey(list.anchor)}</b>. Change it if your cycle is on the other Friday.</p>
-            <div class="toolbar" style="padding:0;border:0"><label class="f">A cutoff Friday<input class="in" type="date" id="prAnchor" value="${list.anchor}"></label><button class="bt" id="prAnchorSave">Save schedule</button></div>
-          </div>
-          <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)">
-            <h3 style="font-size:14px">Invoices</h3>
-            <p class="small muted" style="margin:4px 0 10px">Contractor invoices are addressed to this. Add the company address or tax details if you need them on invoices.</p>
-            <div class="toolbar" style="padding:0;border:0;align-items:flex-end"><label class="f" style="flex:1;min-width:240px">Bill to<textarea class="in" id="prBillTo" rows="3" style="resize:vertical">${esc(list.billTo || 'System Blue Solutions')}</textarea></label><button class="bt" id="prBillSave">Save</button></div>
-          </div></div>` : runView(run)}
-      </section></div>`;
-    $('prNew').onclick = () => { PR.runId = ''; pageRun(); };
-    box.querySelectorAll('[data-run]').forEach(a => a.onclick = e => { e.preventDefault(); PR.runId = a.dataset.run; pageRun(); });
+    const picker = `<label class="f" style="min-width:260px">Pay period<select class="in" id="prPick">
+        ${list.runs.map(r => `<option value="${r.runId}" ${run && run.runId === r.runId ? 'selected' : ''}>${esc(runName(r))} · ${RUN_LABEL[r.status] || r.status}</option>`).join('')}
+        <option value="" ${!run ? 'selected' : ''}>+ Start a new pay run…</option></select></label>`;
+    box.innerHTML = `
+      <section class="card" style="margin-bottom:16px"><div class="toolbar" style="border:0;align-items:flex-end;justify-content:space-between">
+        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">${picker}</div>
+        ${run ? `<div class="small muted" style="padding-bottom:10px">Payday <b style="color:var(--ink)">${fmtKey(run.payDate)}</b>${daysTo(run.payDate)}</div>` : ''}
+      </div></section>
+      ${run ? runView(run) : newRunView(list, existing)}
+      <details class="card prset"><summary>Payroll settings <span class="small muted">· pay schedule and invoice “Bill to”</span></summary>
+        <div style="padding:4px 20px 20px">
+          <h3 style="font-size:14px;margin-top:8px">Schedule</h3>
+          <p class="small muted" style="margin:4px 0 10px">Cutoffs fall every 2 weeks on the same Fridays as <b>${fmtKey(list.anchor)}</b>. Payday is the Friday after a cutoff.</p>
+          <div class="toolbar" style="padding:0;border:0"><label class="f">A cutoff Friday<input class="in" type="date" id="prAnchor" value="${list.anchor}"></label><button class="bt" id="prAnchorSave">Save schedule</button></div>
+          <h3 style="font-size:14px;margin-top:20px">Invoices</h3>
+          <p class="small muted" style="margin:4px 0 10px">Contractor invoices are addressed to this.</p>
+          <div class="toolbar" style="padding:0;border:0;align-items:flex-end"><label class="f" style="flex:1;min-width:240px">Bill to<textarea class="in" id="prBillTo" rows="3" style="resize:vertical">${esc(list.billTo || 'System Blue Solutions')}</textarea></label><button class="bt" id="prBillSave">Save</button></div>
+          <div class="err" id="prSetErr"></div>
+        </div></details>`;
+    $('prPick').onchange = () => { PR.runId = $('prPick').value; PR.fresh = !PR.runId; pageRun(); };
+    $('prBillSave').onclick = async e => {
+      busy(e.currentTarget, true, 'Saving…'); $('prSetErr').textContent = '';
+      try { await api('adminPaySettings', { billTo: $('prBillTo').value }); toast('Invoice details saved'); pageRun(); }
+      catch (err) { $('prSetErr').textContent = err.message; busy(e.currentTarget, false); }
+    };
+    $('prAnchorSave').onclick = async e => {
+      busy(e.currentTarget, true, 'Saving…'); $('prSetErr').textContent = '';
+      try { await api('adminPaySettings', { anchor: $('prAnchor').value }); toast('Schedule saved'); pageRun(); }
+      catch (err) { $('prSetErr').textContent = err.message; busy(e.currentTarget, false); }
+    };
     if (!run) {
       $('prCalc').onclick = async e => {
         busy(e.currentTarget, true, '<span class="spinner"></span> Calculating…'); $('prErr').textContent = '';
-        try { const r = await api('adminCreateRun', { end: $('prEnd').value }); PR.runId = r.runId; pageRun(); }
-        catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
-      };
-      $('prBillSave').onclick = async e => {
-        busy(e.currentTarget, true, 'Saving…'); $('prErr').textContent = '';
-        try { await api('adminPaySettings', { billTo: $('prBillTo').value }); toast('Invoice details saved'); pageRun(); }
-        catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
-      };
-      $('prAnchorSave').onclick = async e => {
-        busy(e.currentTarget, true, 'Saving…'); $('prErr').textContent = '';
-        try { await api('adminPaySettings', { anchor: $('prAnchor').value }); toast('Schedule saved'); pageRun(); }
+        try { const r = await api('adminCreateRun', { end: $('prEnd').value }); PR.runId = r.runId; PR.fresh = false; pageRun(); }
         catch (err) { $('prErr').textContent = err.message; busy(e.currentTarget, false); }
       };
       return;
     }
     wireRun(run);
+  }
+  const RUN_LABEL = { Draft: 'Checking hours', Finalized: 'Ready to pay', Released: 'Paid' };
+  const daysTo = k => { const n = Math.round((keyToDate(k) - keyToDate(localKey())) / 864e5); return n > 1 ? ` · in ${n} days` : n === 1 ? ' · tomorrow' : n === 0 ? ' · today' : ''; };
+  function newRunView(list, existing) {
+    const next = list.cutoffs.find(d => d === list.current) || list.cutoffs[0];
+    return `<section class="card" style="margin-bottom:16px;padding:24px">
+      <h3 style="font-size:17px">Start a pay run</h3>
+      <p class="muted" style="margin:6px 0 18px;max-width:640px">Pick the two-week period. Pay is worked out from the hours each contractor logged × their hourly rate, in USD. Nothing is sent to anyone until you release payslips.</p>
+      <div class="toolbar" style="padding:0;border:0;align-items:flex-end">
+        <label class="f" style="min-width:320px">Pay period<select class="in" id="prEnd">${list.cutoffs.map(d => `<option value="${d}" ${d === next ? 'selected' : ''}>${fmtKeyShort(addDays(d, -13))} – ${fmtKeyShort(d)} · payday ${fmtKey(addDays(d, list.payDelay || 7))}${d === list.current ? ' (current)' : d > list.current ? ' (next)' : ''}${existing[d] ? ' · already started' : ''}</option>`).join('')}</select></label>
+        <button class="bt pri" id="prCalc">Calculate pay</button>
+      </div><div class="err" id="prErr"></div></section>`;
   }
   const invStage = run => run.status === 'Released' ? 'paid' : 'review';
   function invNote(run, empId) {
@@ -1853,37 +1871,64 @@
       },
     });
   }
+  const shortWarn = w => /hourly rate/.test(w) ? 'No hourly rate' : /payout details/.test(w) ? 'No Wise/Stripe link' : /pending validation/.test(w) ? w.replace(/ log\(s\) in this period are still pending validation\./, ' log(s) pending') : /no shift out/.test(w) ? w.replace(/ day\(s\) have no shift out.*/, ' day(s) missing Shift Out') : /below zero/.test(w) ? 'Pay below $0' : w;
   function runView(run) {
-    const t = run.totals || {}, draft = run.status === 'Draft';
-    return `<div style="padding:16px 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)">
-        <div><div style="font-weight:700;font-size:16px">${esc(runName(run))} ${badge(RUN_BADGE[run.status] || 'grey', run.status)}</div>
-          <div class="small muted">${fmtKey(run.from)} – ${fmtKey(run.to)} · Payday ${fmtKey(run.payDate)}${run.releasedAt ? ' · Released ' + fmtDate(Number(run.releasedAt)) : ''}</div></div>
-        <div class="acts">
-          ${draft ? `<button class="bt no" id="prDel">Delete</button><button class="bt pri" id="prFin">Finalize</button>` : ''}
-          ${run.status === 'Finalized' ? `<button class="bt" id="prReopen">Reopen</button><button class="bt pri" id="prRel">Release payslips</button>` : ''}
-          ${run.slips.length ? `<button class="bt" id="prInv">Send invoices</button>` : ''}
-          <button class="bt" id="prCsv">Download CSV</button>
-        </div></div>
-      <div class="tiles" style="padding:16px 20px">
-        <div class="tile"><div class="k">Contractors</div><div class="v">${t.employees || 0}</div></div>
+    const t = run.totals || {}, draft = run.status === 'Draft', fin = run.status === 'Finalized', paid = run.status === 'Released';
+    const slips = run.slips.slice().sort((a, b) => (b.net > 0) - (a.net > 0) || a.name.localeCompare(b.name));
+    const payees = slips.filter(s => s.net > 0), idle = slips.filter(s => !(s.net > 0));
+    const stage = paid ? 4 : fin ? 3 : 1;
+    const steps = [['Check hours', 'Review each person’s hours and add any bonus or deduction.'],
+      ['Lock the amounts', 'Finalize so the amounts stop changing by hand.'],
+      ['Pay and send payslips', 'Pay through Wise or Stripe, then release payslips.']];
+    const next = draft ? `<button class="bt pri" id="prFin">Finalize amounts →</button>`
+      : fin ? `<button class="bt pri" id="prRel">Release payslips →</button>` : `<span class="badge ontime" style="font-size:12px">Paid · payslips sent ${fmtDate(Number(run.releasedAt))}</span>`;
+    // what needs a look before paying, grouped by problem
+    const groups = {};
+    const GROUP = w => /hourly rate/.test(w) ? 'No hourly rate set' : /payout details/.test(w) ? 'No Wise or Stripe link yet' : /pending validation/.test(w) ? 'Logs waiting for approval'
+      : /no shift out/.test(w) ? 'Forgot to shift out (hours stop at their last log)' : /below zero/.test(w) ? 'Pay is below $0' : w;
+    const num = w => (/^(\d+) /.exec(w) || [])[1];
+    payees.forEach(sl => sl.warnings.forEach(w => { const k = GROUP(w), n = num(w); (groups[k] = groups[k] || []).push(sl.name.split(' ')[0] + (n ? ` (${n} ${/day/.test(w) ? 'day' : 'log'}${n > 1 ? 's' : ''})` : '')); }));
+    const issues = Object.entries(groups);
+    const payTo = sl => !sl.payoutDetails ? `<span class="badge early">Missing</span>`
+      : `<span class="paylink"><b>${esc(sl.payoutMethod || 'Link')}</b>${/^https:\/\//.test(sl.payoutDetails)
+          ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" title="${esc(sl.payoutDetails)}">Open</a>` : `<span title="${esc(sl.payoutDetails)}">${esc(sl.payoutDetails)}</span>`}
+          <button class="bt xs" data-copy="${esc(sl.payoutDetails)}" title="Copy">Copy</button></span>`;
+    const adj = sl => { const a = sl.adj || {}, x = []; if (a.bonus) x.push('+' + usd(a.bonus)); if (a.reimbursement) x.push('+' + usd(a.reimbursement)); if (a.deduction) x.push('−' + usd(a.deduction)); return x.join(' ') || '—'; };
+    const row = sl => `<tr class="${sl.net > 0 ? '' : 'idle'}">
+        <td class="nm">${esc(sl.name)}<small>${esc(sl.empId)}</small>${sl.warnings.length && sl.net > 0 ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${sl.warnings.map(w => `<span class="badge pend">${esc(shortWarn(w))}</span>`).join('')}</div>` : ''}${invNote(run, sl.empId)}</td>
+        <td class="tnum">${sl.counts.daysWorked}</td><td class="tnum">${sl.hours}h</td><td class="tnum">${sl.rate ? usd(sl.rate) : '—'}</td>
+        <td class="tnum small">${adj(sl)}</td>
+        <td class="tnum" style="color:var(--navy);font-weight:800;font-size:15px">${usd(sl.net)}</td>
+        <td>${sl.net > 0 ? payTo(sl) : '<span class="small muted">No hours this period</span>'}</td>
+        <td><div class="acts" style="justify-content:flex-end">${draft ? `<button class="bt xs" data-adj="${esc(sl.empId)}">Adjust</button>` : ''}<button class="bt xs" data-view="${esc(sl.empId)}">Payslip</button><button class="bt xs" data-inv="${esc(sl.empId)}">Invoice</button></div></td></tr>`;
+    return `
+      <section class="card" style="margin-bottom:16px">
+        <div class="prsteps">${steps.map(([h, d], i) => `<div class="prstep ${i + 1 < stage || paid ? 'done' : i + 1 === stage ? 'now' : ''}"><span class="n">${i + 1 < stage || paid ? '✓' : i + 1}</span><div><b>${h}</b><div class="small muted">${d}</div></div></div>`).join('')}</div>
+        <div class="prnext"><div><div style="font-weight:700;font-size:16px">${esc(runName(run))} ${badge(RUN_BADGE[run.status] || 'grey', RUN_LABEL[run.status] || run.status)}</div>
+          <div class="small muted" style="margin-top:2px">${draft ? 'Next: check the hours below, then finalize.' : fin ? 'Next: pay each person through Wise or Stripe, then release payslips so they get them by email.' : 'This period is paid and locked.'}${!paid ? ' Hours update by themselves when attendance changes.' : ''}</div></div>
+          <div class="acts">${next}</div></div>
+      </section>
+      <div class="tiles" style="margin-bottom:16px">
+        <div class="tile" style="border-color:#C9DAF8;background:var(--blue-50)"><div class="k">Total to pay</div><div class="v" style="color:var(--navy)">${usd(t.net)}</div></div>
+        <div class="tile"><div class="k">People to pay</div><div class="v">${payees.length}</div></div>
         <div class="tile"><div class="k">Hours</div><div class="v">${t.hours || 0}</div></div>
-        <div class="tile"><div class="k">Gross</div><div class="v" style="font-size:20px">${usd(t.gross)}</div></div>
-        <div class="tile"><div class="k">Deductions</div><div class="v" style="font-size:20px">${usd(t.deductions)}</div></div>
-        <div class="tile"><div class="k">Total payout</div><div class="v" style="font-size:20px;color:var(--navy)">${usd(t.net)}</div></div>
+        <div class="tile"><div class="k">Have a payout link</div><div class="v" style="color:${payees.every(x => x.payoutDetails) ? 'var(--green)' : '#B45309'}">${payees.filter(x => x.payoutDetails).length} of ${payees.length}</div></div>
       </div>
-      ${run.status !== 'Released' ? `<div class="small muted" style="margin:-6px 20px 14px">Updates automatically whenever hours, leave or rates change · last updated ${fmtDate(Number(run.updatedAt))}, ${fmtTime(Number(run.updatedAt))}</div>` : ''}
-      ${(run.changes || []).length ? `<div class="note" style="margin:0 20px 16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">
-        <b>Hours changed after these payslips were released.</b> Released pay doesn't change, so settle the difference in the next pay run with a bonus or deduction:<br>
+      ${(run.changes || []).length ? `<div class="note" style="margin-bottom:16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">
+        <b>Hours changed after these payslips were released.</b> Settle the difference in the next pay run with a bonus or deduction:<br>
         ${run.changes.map(c => `${esc(c.name)}: paid for ${c.paidHours}h, now ${c.hours}h (${c.diff >= 0 ? '+' : '−'}${usd(Math.abs(c.diff))})`).join('<br>')}</div>` : ''}
-      ${t.warnings ? `<div class="note" style="margin:0 20px 16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03">${t.warnings} warning${t.warnings > 1 ? 's' : ''} below. Check them before you finalize, for example logs still pending validation or missing payout details.</div>` : ''}
-      <div style="overflow-x:auto"><table>
-        <thead><tr><th>Contractor</th><th>Hours</th><th>Rate</th><th>Payout</th><th>Pay to</th><th></th></tr></thead>
-        <tbody>${run.slips.length ? run.slips.map(sl => `<tr><td class="nm">${esc(sl.name)}<small>${esc(sl.empId)} · ${sl.counts.daysWorked} days</small>${sl.warnings.length ? `<div class="warn">${sl.warnings.map(esc).join('<br>')}</div>` : ''}</td>
-          <td class="tnum">${sl.hours}h</td><td class="tnum">${sl.rate ? usd(sl.rate) : '—'}</td>
-          <td class="tnum" style="color:var(--navy)">${usd(sl.net)}${sl.adj && (sl.adj.bonus || sl.adj.reimbursement || sl.adj.deduction) ? '<div class="small muted">incl. adjustments</div>' : ''}</td>
-          <td class="small" style="max-width:240px;word-break:break-all">${sl.payoutDetails ? `<b>${esc(sl.payoutMethod)}</b><br>${/^https:\/\//.test(sl.payoutDetails) ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" style="color:var(--blue)">${esc(sl.payoutDetails)}</a>` : esc(sl.payoutDetails)}` : '<span class="warn">Not set</span>'}${invNote(run, sl.empId)}</td>
-          <td><div class="acts"><button class="bt xs" data-view="${esc(sl.empId)}">View</button><button class="bt xs" data-inv="${esc(sl.empId)}">Invoice</button>${draft ? `<button class="bt xs" data-adj="${esc(sl.empId)}">Adjust</button>` : ''}</div></td></tr>`).join('')
-          : `<tr><td colspan="6" class="empty">No active contractors.</td></tr>`}</tbody></table></div>`;
+      ${!paid ? (issues.length ? `<div class="note" style="margin-bottom:16px;background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03"><b>Check before paying</b>
+          <ul style="margin:6px 0 0 18px">${issues.map(([k, names]) => `<li>${esc(k)}: ${esc(names.join(', '))}</li>`).join('')}</ul></div>`
+        : `<div class="note" style="margin-bottom:16px;background:var(--green-50);border-color:#BBE5C8;color:#166534"><b>All clear.</b> Everyone has hours, a rate and a payout link.</div>`) : ''}
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-h" style="flex-wrap:wrap;gap:12px"><div><h3>Who gets paid</h3><div class="sub">${payees.length} ${payees.length === 1 ? 'person' : 'people'} · ${fmtKey(run.from)} – ${fmtKey(run.to)}</div></div>
+          <div class="acts">${run.slips.length ? `<button class="bt" id="prInv">${paid ? 'Send paid invoices' : 'Send invoices for review'}</button>` : ''}<button class="bt" id="prCsv">Download CSV</button>${fin ? `<button class="bt" id="prReopen">Reopen</button>` : ''}${draft ? `<button class="bt no" id="prDel">Delete</button>` : ''}</div></div>
+        <div style="overflow-x:auto"><table class="prtable">
+          <thead><tr><th>Contractor</th><th>Days</th><th>Hours</th><th>Rate</th><th>Bonus / deduction</th><th>Pay</th><th>Pay to</th><th></th></tr></thead>
+          <tbody>${slips.length ? slips.map(row).join('') : `<tr><td colspan="8" class="empty">No active contractors.</td></tr>`}</tbody>
+          ${payees.length ? `<tfoot><tr><td><b>Total</b></td><td></td><td class="tnum"><b>${t.hours || 0}h</b></td><td></td><td></td><td class="tnum" style="color:var(--navy);font-weight:800;font-size:15px">${usd(t.net)}</td><td></td><td></td></tr></tfoot>` : ''}
+        </table></div>
+      </section>`;
   }
   function wireRun(run) {
     const act = async (btn, fn, msg) => { busy(btn, true, '<span class="spinner" style="border-color:rgba(0,0,0,.15);border-top-color:var(--blue)"></span>'); try { await fn(); if (msg) toast(msg, 3200); pageRun(); } catch (e) { toast(e.message, 4000); busy(btn, false); } };
@@ -1902,6 +1947,7 @@
       run.slips.forEach(sl => rows.push([sl.empId, sl.name, sl.email, run.from, run.to, sl.counts.daysWorked, sl.hours, sl.rate, sl.gross, sl.totalDeductions, sl.net, sl.payoutMethod, sl.payoutDetails]));
       downloadCSV(`SBS payroll ${run.from} to ${run.to}.csv`, rows);
     });
+    document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Payout link copied'); } catch (e) { toast(b.dataset.copy, 5000); } });
     document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => showSlip(run.slips.find(s => s.empId === b.dataset.view), true));
     document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => previewInvoice(run, run.slips.find(s => s.empId === b.dataset.inv)));
     on('prInv', () => {
