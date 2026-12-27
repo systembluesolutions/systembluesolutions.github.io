@@ -362,6 +362,14 @@
   @keyframes xmwave{0%,100%{transform:rotate(0)}50%{transform:rotate(-14deg)}}
   @media (max-width:880px){.xm-scene svg{width:96px!important;height:auto!important}.xm-scene.l{left:6px}.xm-scene.r{right:6px}}
   @media (prefers-reduced-motion: reduce){.xm-orn,.xm-wave{animation:none}}
+  .xm-music{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 6px;border-radius:999px;border:1px solid rgba(251,191,36,.5);background:linear-gradient(135deg,#0F2557,#1E63E0);color:#fff;font:600 12px/1 Inter,sans-serif;box-shadow:0 6px 20px rgba(15,37,87,.35);cursor:pointer}
+  .xm-music .ic{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center}
+  .xm-music .nm{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .xm-music.off{background:#fff;color:var(--ink);border-color:var(--line)} .xm-music.off .ic{background:var(--bg)}
+  .xm-music.on .ic svg{animation:xmbob 1.2s ease-in-out infinite}
+  @keyframes xmbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+  @media (max-width:880px){.xm-music .nm{display:none}.xm-music{padding:0 6px}}
+  @media (prefers-reduced-motion: reduce){.xm-music.on .ic svg{animation:none}}
   @media (prefers-reduced-motion: reduce){.snow i{animation:none;top:var(--y)}.lights i{animation:none}}
   @media (max-width:880px){.holi-pill .hp-text{display:none}}
   .flag{display:inline-block;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.12);flex:none}
@@ -2290,6 +2298,76 @@
       new MutationObserver(check).observe(app, { attributes: true, attributeFilter: ['hidden'] }); check(); }
   }
   festive();
+
+  // ---------------- Holiday music (same dates as the holiday look) ----------------
+  // Public-domain carols played as a soft music box, made in the browser (no audio files).
+  // Browsers only allow sound after the person taps or clicks, so it starts on their first tap; the button mutes it.
+  function holidayMusic() {
+    if (Date.now() >= FESTIVE_UNTIL || !(window.AudioContext || window.webkitAudioContext)) return;
+    const N = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); return 440 * Math.pow(2, ({ C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 }[m[1]] + (m[2] ? 1 : 0) + (m[3] - 4) * 12) / 12); };
+    const S = (str, unit) => str.trim().split(/\s+/).map(t => { const [n, d] = t.split(':'); return [n, +d * unit]; });
+    const SONGS = [
+      { name: 'Jingle Bells', bpm: 150, notes: S(`E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2
+        E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1 F5:1 F5:1 E5:1 E5:1 E5:.5 E5:.5 G5:1 G5:1 F5:1 D5:1 C5:4 R:2`, 1) },
+      { name: 'We Wish You a Merry Christmas', bpm: 132, notes: S(`D5:1 G5:1 G5:.5 A5:.5 G5:.5 F#5:.5 E5:1 E5:1 E5:1 A5:1 A5:.5 B5:.5 A5:.5 G5:.5 F#5:1 D5:1 D5:1
+        B5:1 B5:.5 C6:.5 B5:.5 A5:.5 G5:1 E5:1 D5:.5 D5:.5 E5:1 A5:1 F#5:1 G5:3 R:2`, 1) },
+      { name: 'Silent Night', bpm: 200, notes: S(`G5:3 A5:1 G5:2 E5:6 G5:3 A5:1 G5:2 E5:6 D6:4 D6:2 B5:6 C6:4 C6:2 G5:6 A5:4 A5:2 C6:3 B5:1 A5:2 G5:3 A5:1 G5:2 E5:6
+        A5:4 A5:2 C6:3 B5:1 A5:2 G5:3 A5:1 G5:2 E5:6 D6:4 D6:2 F6:3 D6:1 B5:2 C6:6 E6:6 C6:3 G5:1 E5:2 G5:3 F5:1 D5:2 C5:12 R:4`, 1) },
+      { name: 'Deck the Halls', bpm: 140, notes: S(`G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5:1 B4:1 C5:2
+        G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5:1 B4:1 C5:2
+        D5:1.5 E5:.5 F5:1 D5:1 E5:1.5 F5:.5 G5:1 D5:1 E5:.5 F#5:.5 G5:1 A5:.5 B5:.5 C6:1 B5:1 A5:1 G5:2
+        G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 E5:1 D5:1 C5:2 R:2`, 1) },
+    ];
+    const KEY = 'sbs-music';
+    let on = (() => { try { return localStorage.getItem(KEY) !== 'off'; } catch (e) { return true; } })();
+    let ctx = null, master = null, song = Math.floor(Math.random() * SONGS.length), idx = 0, at = 0, timer = null, started = false;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'xm-music';
+    const draw = () => {
+      btn.className = 'xm-music ' + (on ? 'on' : 'off');
+      btn.title = on ? 'Holiday music is on. Click to mute.' : 'Holiday music is muted. Click to play.';
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = `<span class="ic">${on
+        ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 17.5V5.8l11-2.3v11.8a3 3 0 1 1-2-2.8V7.4l-7 1.5v8.6a3 3 0 1 1-2-2.8z"/></svg>'
+        : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM22 9l-6 6M16 9l6 6"/></svg>'}</span><span class="nm">${on ? (started ? SONGS[song].name : 'Tap anywhere for music') : 'Music off'}</span>`;
+    };
+    const tone = (f, t, d) => {   // one music-box note
+      const g = ctx.createGain(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 3; g2.gain.value = .12;
+      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+      const len = Math.max(.6, Math.min(2.2, d * 2.2));
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + len);
+      o1.start(t); o2.start(t); o1.stop(t + len + .05); o2.stop(t + len + .05);
+    };
+    const tick = () => {
+      if (!on || !ctx) return;
+      while (at < ctx.currentTime + .4) {
+        const S0 = SONGS[song], beat = 60 / S0.bpm, [n, d] = S0.notes[idx];
+        if (n !== 'R') tone(N(n), at, d * beat);
+        at += d * beat; idx++;
+        if (idx >= S0.notes.length) { idx = 0; song = (song + 1) % SONGS.length; at += 1.2; setTimeout(draw, Math.max(0, (at - ctx.currentTime) * 1000)); }
+      }
+    };
+    const start = () => {
+      if (!on) return;
+      try {
+        if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = .18; master.connect(ctx.destination); }
+        ctx.resume(); if (!started) { at = ctx.currentTime + .1; started = true; draw(); }
+        if (!timer) timer = setInterval(tick, 120);
+      } catch (e) {}
+    };
+    const stop = () => { clearInterval(timer); timer = null; if (ctx) ctx.suspend(); };
+    btn.onclick = e => { e.stopPropagation();
+      if (on && !started) { start(); return; }   // first tap on the button starts the music instead of muting it
+      on = !on; try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (x) {}
+      if (on) { if (ctx) at = ctx.currentTime + .1; start(); } else stop(); draw(); };
+    const EV = ['pointerdown', 'keydown', 'touchstart'];
+    const first = e => { if (btn.contains(e.target)) return; EV.forEach(ev => document.removeEventListener(ev, first, true)); if (on) start(); };
+    EV.forEach(ev => document.addEventListener(ev, first, true));
+    document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) stop(); else if (on && started) { at = ctx.currentTime + .1; start(); } });
+    setTimeout(() => { if (Date.now() >= FESTIVE_UNTIL) { stop(); btn.remove(); } }, Math.max(0, Math.min(FESTIVE_UNTIL - Date.now(), 2147483000)));
+    draw(); document.body.appendChild(btn);
+  }
+  holidayMusic();
 
   boot();
 })();
