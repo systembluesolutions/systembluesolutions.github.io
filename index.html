@@ -1993,7 +1993,7 @@
       onSubmit: async () => {
         if (!pv.email) return;
         const r = await api('adminSendInvoices', { runId: run.runId, empIds: [sl.empId], stage });
-        toast(r.sent ? `Invoice emailed to ${pv.email}` : 'Couldn’t send the invoice', 3500); pageRun();
+        toast(r.sent ? `Invoice emailed to ${pv.email}${r.saved ? ' · PDF saved to Google Drive' : ''}` : 'Couldn’t send the invoice', 4000); pageRun();
       },
     });
   }
@@ -2048,7 +2048,7 @@
         : `<div class="note" style="margin-bottom:16px;background:var(--green-50);border-color:#BBE5C8;color:#166534"><b>All clear.</b> Everyone has hours, a rate and a payout link.</div>`) : ''}
       <section class="card" style="margin-bottom:16px">
         <div class="card-h" style="flex-wrap:wrap;gap:12px"><div><h3>Who gets paid</h3><div class="sub">${payees.length} ${payees.length === 1 ? 'person' : 'people'} · ${fmtKey(run.from)} – ${fmtKey(run.to)}</div></div>
-          <div class="acts">${run.slips.length ? `<button class="bt" id="prInv">${paid ? 'Send paid invoices' : 'Send invoices for review'}</button>` : ''}<button class="bt" id="prCsv">Download CSV</button>${fin ? `<button class="bt" id="prReopen">Reopen</button>` : ''}${draft ? `<button class="bt no" id="prDel">Delete</button>` : ''}</div></div>
+          <div class="acts">${run.slips.length ? `<button class="bt" id="prInv">${paid ? 'Send paid invoices' : 'Send invoices for review'}</button>` : ''}${run.invoiceFolderUrl ? `<a class="bt" href="${esc(run.invoiceFolderUrl)}" target="_blank" rel="noopener noreferrer" title="Every invoice sent is saved here as a PDF">Invoices in Drive</a>` : ''}<button class="bt" id="prCsv">Download CSV</button>${fin ? `<button class="bt" id="prReopen">Reopen</button>` : ''}${draft ? `<button class="bt no" id="prDel">Delete</button>` : ''}</div></div>
         <div style="overflow-x:auto"><table class="prtable">
           <thead><tr><th>Contractor</th><th>Days</th><th>Hours</th><th>Rate</th><th>Bonus / deduction</th><th>Pay</th><th>Pay to</th><th></th></tr></thead>
           <tbody>${slips.length ? slips.map(row).join('') : `<tr><td colspan="8" class="empty">No active contractors.</td></tr>`}</tbody>
@@ -2085,7 +2085,7 @@
         + `<br><br><b>${n}</b> contractor${n === 1 ? '' : 's'} will get one. Use the Invoice button on a row to preview it or send to one person.`,
         stage === 'paid' ? 'Send paid invoices' : 'Send invoices', async () => {
           const r = await api('adminSendInvoices', { runId: run.runId, stage });
-          toast(`Invoices sent · ${r.sent} emailed${r.failed ? ', ' + r.failed + ' failed' : ''}${r.skipped ? ', ' + r.skipped + ' at $0 skipped' : ''}`, 4500); pageRun();
+          toast(`Invoices sent · ${r.sent} emailed${r.failed ? ', ' + r.failed + ' failed' : ''}${r.skipped ? ', ' + r.skipped + ' at $0 skipped' : ''}${r.saved ? ' · PDFs saved to Google Drive' : ''}`, 5000); pageRun();
         }, false);
     });
     document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => {
