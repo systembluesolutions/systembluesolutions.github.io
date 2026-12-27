@@ -320,7 +320,6 @@
   .lights::before{content:"";position:absolute;left:0;right:0;top:1px;height:7px;border-bottom:1.5px solid #9CA3AF;border-radius:0 0 50% 50%/0 0 100% 100%;opacity:.6}
   .lights i{width:7px;height:11px;border-radius:50% 50% 45% 45%;position:relative;top:4px;background:var(--c);box-shadow:0 2px 8px var(--c);animation:twinkle 2.4s ease-in-out infinite;animation-delay:var(--d)}
   @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.45}}
-  .side{position:relative}
   .snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
   .snow i{position:absolute;top:-10px;width:var(--s);height:var(--s);border-radius:50%;background:#fff;opacity:.55;animation:fall var(--t) linear infinite;animation-delay:var(--d)}
   @keyframes fall{to{transform:translate(var(--x),105vh)}}
@@ -2270,7 +2269,7 @@
       if (right) right.insertAdjacentHTML('afterbegin', `<span class="holi-pill" title="Happy holidays from System Blue Solutions">${tree}${xmSnowman(12)}<span class="hp-text">Happy holidays!</span></span>`);
     }
     const side = document.querySelector('.side');
-    if (side) side.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--s:${2 + (i % 3)}px;--t:${9 + (i % 6) * 2}s;--d:-${(i * 1.7) % 14}s;--x:${(i % 2 ? 1 : -1) * (10 + i % 20)}px"></i>`).join('')}</div>`);
+    if (side) side.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--y:${(i * 43) % 95}%;--s:${2 + (i % 3)}px;--t:${9 + (i % 6) * 2}s;--d:-${(i * 1.7) % 14}s;--x:${(i % 2 ? 1 : -1) * (10 + i % 20)}px"></i>`).join('')}</div>`);
     if (side) { const foot = side.querySelector('.side-foot'); if (foot) foot.insertAdjacentHTML('beforebegin', `<div class="xm-side">${xmTree(64)}${xmSnowman(56)}</div>`); }
     const hills = `<svg class="xm-hills" viewBox="0 0 1440 240" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 120 Q180 60 360 110 T720 100 T1080 90 T1440 110 V240 H0Z" fill="#C7D7F2"/>
