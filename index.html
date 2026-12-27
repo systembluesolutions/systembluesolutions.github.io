@@ -2151,7 +2151,7 @@
   }
   // Fireworks on a canvas. ms = how long to launch rockets (0 = keep going); the canvas removes itself when done
   function fireworks(host, ms, cls = '') {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;   // devices set to reduce motion get fewer fireworks
     const cv = document.createElement('canvas'); cv.className = 'fw ' + cls; host.appendChild(cv);
     const cx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
     const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); };
@@ -2168,7 +2168,7 @@
       if (host.hidden) { last = now; return setTimeout(() => requestAnimationFrame(frame), 1000); }   // paused while that screen is hidden
       const dt = Math.min(.05, (now - last) / 1000); last = now;
       const going = !ms || now - t0 < ms;
-      if (going && now >= next && !document.hidden) { launch(); next = now + 500 + Math.random() * 900; }
+      if (going && now >= next && !document.hidden) { launch(); next = now + (calm ? 1800 : 500) + Math.random() * 900; }
       cx.clearRect(0, 0, innerWidth, innerHeight);
       for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i];
         r.x += r.vx * dt; r.y += r.vy * dt; r.vy += 260 * dt;
