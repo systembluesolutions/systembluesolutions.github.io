@@ -331,7 +331,24 @@
   .xm-scene.l{left:max(2vw,calc(50% - 470px))} .xm-scene.r{right:max(2vw,calc(50% - 450px))}
   .login-wrap{position:relative;overflow:hidden;grid-template-columns:minmax(0,420px);justify-content:center} .login-wrap .login{position:relative;z-index:1}
   .login-wrap .snow{position:fixed;z-index:0}
-  .login-wrap .snow i{background:#BFD3F5;opacity:.9}
+  .login-wrap .snow i{background:#fff;opacity:.85;box-shadow:0 0 4px rgba(255,255,255,.8)}
+  /* Night sky sign-in scene */
+  .festive .login-wrap{background:radial-gradient(ellipse 70% 45% at 50% 100%,rgba(30,99,224,.55),transparent 70%),linear-gradient(180deg,#050D24 0%,#0B1E4A 45%,#173A82 80%,#1E4FA8 100%);gap:22px;align-content:center}
+  .xm-stars{position:fixed;inset:0 0 30% 0;pointer-events:none;z-index:0}
+  .xm-stars i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:#fff;opacity:.85;animation:twinkle var(--t) ease-in-out infinite;animation-delay:var(--d)}
+  .xm-moon{position:fixed;top:7vh;right:9vw;width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#FFFBEB,#FDE68A 70%);box-shadow:0 0 40px 12px rgba(253,230,138,.35),0 0 120px 40px rgba(253,230,138,.12);pointer-events:none;z-index:0}
+  .xm-moon::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:rgba(217,179,84,.35);top:40px;left:22px;box-shadow:22px -18px 0 -3px rgba(217,179,84,.3)}
+  .xm-hills{position:fixed;left:0;right:0;bottom:0;width:100%;height:24vh;min-height:150px;pointer-events:none;z-index:0}
+  .xm-head{position:relative;z-index:1;text-align:center;color:#fff;line-height:1.15;justify-self:center;width:max-content;max-width:92vw}
+  .xm-head .t{font-family:Montserrat,Inter,sans-serif;font-weight:800;font-size:clamp(30px,5vw,48px);letter-spacing:.5px;background:linear-gradient(180deg,#FDE68A,#F59E0B);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 12px rgba(251,191,36,.35))}
+  .xm-head .s{margin-top:6px;font-size:15px;color:#DBEAFE;font-weight:500}
+  .xm-head .s b{color:#fff}
+  .festive .login-wrap .login{box-shadow:0 0 0 1px rgba(251,191,36,.35),0 24px 70px rgba(0,0,0,.45),0 0 60px rgba(30,99,224,.35);border-color:transparent;overflow:visible}
+  .xm-holly{position:absolute;top:-22px;right:-18px;z-index:2;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
+  .xm-garland{position:absolute;left:14px;right:14px;top:-9px;height:14px;display:flex;justify-content:space-around;pointer-events:none;z-index:2}
+  .xm-garland::before{content:"";position:absolute;left:0;right:0;top:1px;height:8px;border-bottom:2px solid #15803D;border-radius:0 0 50% 50%/0 0 100% 100%}
+  .xm-garland i{width:8px;height:12px;border-radius:50% 50% 45% 45%;position:relative;top:5px;background:var(--c);box-shadow:0 2px 10px var(--c);animation:twinkle 2.2s ease-in-out infinite;animation-delay:var(--d)}
+  @media (max-width:880px){.xm-moon{width:46px;height:46px;top:3vh;right:6vw}.xm-moon::after{display:none}.xm-head .s{font-size:13px}.xm-holly{right:-6px}}
   .xm-ground{position:fixed;left:0;right:0;bottom:0;height:46px;background:radial-gradient(120% 100% at 50% 100%,#fff 60%,rgba(255,255,255,0) 61%);pointer-events:none;z-index:0}
   .xm-side{display:flex;align-items:flex-end;justify-content:center;gap:6px;padding:14px 12px 0;margin-top:auto;position:relative;z-index:1;line-height:0}
   .xm-side::after{content:"";position:absolute;left:10px;right:10px;bottom:-4px;height:14px;border-radius:50%;background:rgba(255,255,255,.85)}
@@ -345,7 +362,7 @@
   @keyframes xmwave{0%,100%{transform:rotate(0)}50%{transform:rotate(-14deg)}}
   @media (max-width:880px){.xm-scene svg{width:96px!important;height:auto!important}.xm-scene.l{left:6px}.xm-scene.r{right:6px}}
   @media (prefers-reduced-motion: reduce){.xm-orn,.xm-wave{animation:none}}
-  @media (prefers-reduced-motion: reduce){.snow{display:none}.lights i{animation:none}}
+  @media (prefers-reduced-motion: reduce){.snow i{animation:none;top:var(--y)}.lights i{animation:none}}
   @media (max-width:880px){.holi-pill .hp-text{display:none}}
   .flag{display:inline-block;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.12);flex:none}
   .badge .flag{width:15px;height:10px;vertical-align:-1px}
@@ -2214,12 +2231,23 @@
     const side = document.querySelector('.side');
     if (side) side.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--s:${2 + (i % 3)}px;--t:${9 + (i % 6) * 2}s;--d:-${(i * 1.7) % 14}s;--x:${(i % 2 ? 1 : -1) * (10 + i % 20)}px"></i>`).join('')}</div>`);
     if (side) { const foot = side.querySelector('.side-foot'); if (foot) foot.insertAdjacentHTML('beforebegin', `<div class="xm-side">${xmTree(64)}${xmSnowman(56)}</div>`); }
-    document.querySelectorAll('.login-wrap').forEach(w => w.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 29) % 100}%;--s:${3 + (i % 4)}px;--t:${10 + (i % 6) * 2}s;--d:-${(i * 1.3) % 16}s;--x:${(i % 2 ? 1 : -1) * (12 + i % 24)}px"></i>`).join('')}</div><div class="xm-ground"></div><div class="xm-scene l">${xmTree(190)}</div><div class="xm-scene r">${xmSnowman(150)}</div>`));
+    const hills = `<svg class="xm-hills" viewBox="0 0 1440 240" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 120 Q180 60 360 110 T720 100 T1080 90 T1440 110 V240 H0Z" fill="#C7D7F2"/>
+      <g fill="#0F2E66" opacity=".55">${[90, 230, 300, 1130, 1210, 1340].map((x, i) => `<path d="M${x} ${118 - i % 2 * 12} l14 30 h-8 l12 24 h-36 l12 -24 h-8z"/>`).join('')}</g>
+      <path d="M0 160 Q240 110 520 150 T1040 140 T1440 150 V240 H0Z" fill="#E6EEFB"/>
+      <path d="M0 200 Q300 170 720 196 T1440 190 V240 H0Z" fill="#fff"/></svg>`;
+    const stars = `<div class="xm-stars">${Array.from({ length: 70 }, (_, i) => `<i style="left:${(i * 53) % 100}%;top:${(i * 37) % 100}%;--s:${1 + (i % 3)}px;--t:${2 + (i % 4)}s;--d:-${(i % 7) * .5}s"></i>`).join('')}</div>`;
+    const snow = `<div class="snow">${Array.from({ length: 60 }, (_, i) => `<i style="left:${(i * 29) % 100}%;--y:${(i * 41) % 92}%;--s:${2 + (i % 4)}px;--t:${10 + (i % 6) * 2}s;--d:-${(i * 1.3) % 16}s;--x:${(i % 2 ? 1 : -1) * (12 + i % 24)}px"></i>`).join('')}</div>`;
+    const holly = `<svg class="xm-holly" width="78" height="62" viewBox="0 0 78 62" aria-hidden="true"><path d="M38 30 C26 18 14 22 4 14 C8 24 4 30 10 36 C16 34 22 40 24 46 C28 38 34 36 38 30Z" fill="#15803D"/><path d="M40 30 C52 16 64 20 74 10 C70 22 76 28 70 34 C64 32 58 38 56 46 C52 38 46 36 40 30Z" fill="#166534"/><circle cx="34" cy="34" r="6" fill="#DC2626"/><circle cx="44" cy="35" r="6" fill="#B91C1C"/><circle cx="39" cy="26" r="6" fill="#EF4444"/><circle cx="37" cy="24" r="1.8" fill="#fff" opacity=".7"/></svg>`;
+    const garland = `<div class="xm-garland">${Array.from({ length: 11 }, (_, i) => `<i style="--c:${colors[i % 5]};--d:${(i % 4) * .4}s"></i>`).join('')}</div>`;
+    document.querySelectorAll('.login-wrap').forEach(w => {
+      w.insertAdjacentHTML('afterbegin', `${stars}<div class="xm-moon"></div>${hills}${snow}<div class="xm-scene l">${xmTree(190)}</div><div class="xm-scene r">${xmSnowman(150)}</div><div class="xm-head"><div class="t">Maligayang Pasko!</div><div class="s">Merry Christmas and a <b>Happy New Year 2027</b> from System Blue Solutions</div></div>`);
+      const card = w.querySelector('.login'); if (card) card.insertAdjacentHTML('afterbegin', garland + holly);
+    });
     const lw = document.getElementById('loginView'); if (lw) fireworks(lw, 0);   // sign-in page: keeps going
     const app = document.getElementById('app');   // inside the portal: a short show each time it opens
     if (app) { let shown = false; const check = () => { const on = !app.hidden; if (on && !shown) fireworks(document.body, 7000, 'top'); shown = on; };
       new MutationObserver(check).observe(app, { attributes: true, attributeFilter: ['hidden'] }); check(); }
-    document.querySelectorAll('.login').forEach(l => l.insertAdjacentHTML('afterbegin', `<div class="holi-banner">${tree.replace('width="14" height="14"', 'width="22" height="22"')}<div><b>Maligayang Pasko at Manigong Bagong Taon!</b><br>Happy holidays from everyone at System Blue Solutions.</div></div>`));
   }
   festive();
 
