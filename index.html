@@ -739,8 +739,9 @@
 
   // ---------------- Form modal ----------------
   let formSubmit = null;
-  function openForm({ title, fields = [], values = {}, submitLabel = 'Save', danger = false, message = '', onSubmit, wide = false, noCancel = false }) {
+  function openForm({ title, fields = [], values = {}, submitLabel = 'Save', danger = false, message = '', onSubmit, wide = false, noCancel = false, cancelLabel = 'Cancel' }) {
     $('fmTitle').textContent = title;
+    $('fmCancel').textContent = cancelLabel;
     $('formModal').classList.toggle('wide', wide);
     $('fmCancel').hidden = noCancel;
     $('fmBody').innerHTML = (message ? `<div class="full" style="font-size:14px;line-height:1.5;color:#374151">${message}</div>` : '') +
@@ -958,14 +959,41 @@
       ? `<button class="bt xs" id="unsentSend" style="margin-left:6px">Send it now</button>`
       : `It’s too late to send it now, so <a href="#/requests" style="font-weight:600;text-decoration:underline">request a missed log</a> with that time.`} <button class="bt xs" id="unsentDrop" style="margin-left:4px">Dismiss</button></div>`);
     (ME.autoClosed || []).forEach(l => notes.push(`<div class="note" style="background:#FEF6DA;border-color:#F3E3A6;color:#7C5A03"><b>You didn’t shift out on ${esc(fmtKey(l.date))}.</b> We closed that shift at your last log (${esc(l.time)}), so your hours stop there. Worked later? <button class="bt xs" data-autofix="${esc(l.logId)}" style="margin-left:4px">Request a fix</button></div>`));
+    const pd = payoutDue();
+    if (pd) notes.push(`<div class="note" style="background:#FDECEC;border-color:#F6C6C6;color:#991B1B"><b>Add your Wise link so you can be paid.</b> ${esc(pd.text)} <button class="bt xs" id="poNow" style="margin-left:6px">Add it now</button></div>`);
     if (ME.restToday && (ME.allowed || []).includes('shift_in') && uiState() === 'off') notes.push(`<div class="note">Today is your rest day. You can still shift in if you’re working; we’ll ask you to confirm first.</div>`);
     $('homeNotes').innerHTML = notes.join('');
     $('homeNotes').querySelectorAll('[data-autofix]').forEach(b => b.onclick = () => correctionForm((ME.autoClosed || []).find(l => l.logId === b.dataset.autofix)));
     if ($('unsentSend')) $('unsentSend').onclick = () => { const x = unsent(); pending = { type: x.type, photo: x.photo, cid: x.cid }; $('mTitle').textContent = ACTIONS[x.type].label; $('overlay').classList.add('show'); toConfirm(x.photo, true); confirmLog(); };
+    if ($('poNow')) $('poNow').onclick = () => payoutReminder(true);
     if ($('unsentDrop')) $('unsentDrop').onclick = () => { setUnsent(null); renderHomeNotes(); };
   }
   const unsent = () => { try { const x = JSON.parse(localStorage.getItem('sbs-unsent') || 'null'); return x && ME && ME.emp && x.emp === ME.emp.id ? x : null; } catch (e) { return null; } };
   const setUnsent = x => { try { x ? localStorage.setItem('sbs-unsent', JSON.stringify(x)) : localStorage.removeItem('sbs-unsent'); } catch (e) {} };
+
+  // Payout link reminder: shown when a VA opens the site without Wise/Stripe details. Due 2 days before payday.
+  function payoutDue() {
+    if (!ME || !ME.emp || ME.emp.payoutDetails) return null;
+    const pay = nextPayday(), due = addDays(pay, -2), left = Math.round((keyToDate(due) - keyToDate(localKey())) / 864e5);
+    const when = left > 1 ? `by ${fmtKey(due)}` : left === 1 ? 'by tomorrow' : 'today';
+    return { pay, due, left, text: `Please paste it ${when}, 2 days before payday on ${fmtKey(pay)}, so your pay can go out on time.` };
+  }
+  function payoutReminder(force) {
+    const pd = payoutDue();
+    if (!pd) return;
+    const key = 'sbs-po-remind-' + ME.emp.id;
+    if (!force && store.get(key) === localKey()) return;   // once a day
+    store.set(key, localKey());
+    openForm({
+      title: 'Add your Wise link for payroll',
+      message: `${esc(pd.text)}<div class="small muted" style="margin-top:6px">Paste your Wise payment link (for example https://wise.com/pay/me/yourname) or the email on your Wise account. You can change it anytime under Payout Details.</div>`,
+      values: { method: 'Wise' },
+      fields: [{ k: 'method', label: 'Payout method', type: 'select', options: ['Wise', 'Stripe'] },
+        { k: 'details', label: 'Wise or Stripe link, or account email', placeholder: 'https://wise.com/pay/me/yourname', required: true, full: true }],
+      submitLabel: 'Save', cancelLabel: 'Remind me later',
+      onSubmit: async v => { ME = Object.assign(ME, await api('savePayout', { method: v.method, details: v.details })); saveMe(); toast('Payout details saved. Thank you!'); if (PAGE === 'home') renderHome(); },
+    });
+  }
 
   function renderWeek() {
     const today = ME.today;
@@ -1987,6 +2015,7 @@
     $('consentView').hidden = true; $('app').hidden = false;
     renderUser(); route();
     if (ME.emp) initGeo();
+    if (ME.emp) setTimeout(() => payoutReminder(false), 600);
   }
   function showConsent() {
     $('app').hidden = true; $('consentView').hidden = false;
