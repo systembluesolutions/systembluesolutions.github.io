@@ -2217,6 +2217,46 @@
       <rect x="33" y="19" width="34" height="4" rx="2" fill="#0F2557"/><rect x="38" y="2" width="24" height="18" rx="2" fill="#0F2557"/><rect x="38" y="14" width="24" height="4" fill="#DC2626"/>
     </svg>`;
   }
+  // Sign-in greeting in the visitor's language (Tagalog for the Philippines, English if we don't have theirs)
+  const GREET = {
+    en: ['Merry Christmas!', 'and a *Happy New Year 2027* from System Blue Solutions'],
+    tl: ['Maligayang Pasko!', 'at *Manigong Bagong Taon 2027* mula sa System Blue Solutions'],
+    es: ['¡Feliz Navidad!', 'y *Próspero Año Nuevo 2027* de parte de System Blue Solutions'],
+    pt: ['Feliz Natal!', 'e *Feliz Ano Novo 2027* da System Blue Solutions'],
+    fr: ['Joyeux Noël !', 'et *Bonne Année 2027* de la part de System Blue Solutions'],
+    de: ['Frohe Weihnachten!', 'und ein *gutes neues Jahr 2027* von System Blue Solutions'],
+    it: ['Buon Natale!', 'e *Felice Anno Nuovo 2027* da System Blue Solutions'],
+    nl: ['Vrolijk kerstfeest!', 'en een *gelukkig nieuwjaar 2027* van System Blue Solutions'],
+    pl: ['Wesołych Świąt!', 'i *Szczęśliwego Nowego Roku 2027* od System Blue Solutions'],
+    ru: ['С Рождеством!', 'и *с Новым 2027 годом* от System Blue Solutions'],
+    uk: ['З Різдвом!', 'і *з Новим 2027 роком* від System Blue Solutions'],
+    tr: ['Mutlu Noeller!', 've *Mutlu Yıllar 2027* · System Blue Solutions'],
+    ar: ['عيد ميلاد مجيد!', 'و*سنة جديدة سعيدة 2027* من System Blue Solutions'],
+    hi: ['मेरी क्रिसमस!', 'और *नया साल 2027 मुबारक* · System Blue Solutions'],
+    id: ['Selamat Hari Natal!', 'dan *Selamat Tahun Baru 2027* dari System Blue Solutions'],
+    ms: ['Selamat Hari Krismas!', 'dan *Selamat Tahun Baru 2027* daripada System Blue Solutions'],
+    vi: ['Giáng sinh vui vẻ!', 'và *Chúc mừng năm mới 2027* từ System Blue Solutions'],
+    th: ['สุขสันต์วันคริสต์มาส!', 'และ*สวัสดีปีใหม่ 2027* จาก System Blue Solutions'],
+    ja: ['メリークリスマス！', '*良いお年を・2027* System Blue Solutions より'],
+    ko: ['메리 크리스마스!', '*2027년 새해 복 많이 받으세요* · System Blue Solutions'],
+    zh: ['圣诞快乐！', '*2027 新年快乐* · System Blue Solutions'],
+    'zh-Hant': ['聖誕快樂！', '*2027 新年快樂* · System Blue Solutions'],
+  };
+  function greetLang() {
+    const langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).map(l => String(l));
+    let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    if (tz === 'Asia/Manila' || langs.some(l => /^(fil|tl)\b/i.test(l) || /-PH$/i.test(l))) return 'tl';
+    for (const l of langs) {
+      if (/^zh-(TW|HK|MO|Hant)/i.test(l)) return 'zh-Hant';
+      const b = l.toLowerCase().split('-')[0]; if (b === 'fil') return 'tl'; if (b === 'nb' || b === 'no') continue;
+      if (GREET[b]) return b;
+    }
+    return 'en';
+  }
+  function greetHead() {
+    const k = greetLang(), [t, s] = GREET[k];
+    return `<div class="xm-head" lang="${k}"${k === 'ar' ? ' dir="rtl"' : ''}><div class="t">${t}</div><div class="s">${s.replace(/\*([^*]+)\*/, '<b>$1</b>')}</div></div>`;
+  }
   function festive() {
     if (Date.now() >= FESTIVE_UNTIL) return;
     document.documentElement.classList.add('festive');
@@ -2241,7 +2281,7 @@
     const holly = `<svg class="xm-holly" width="78" height="62" viewBox="0 0 78 62" aria-hidden="true"><path d="M38 30 C26 18 14 22 4 14 C8 24 4 30 10 36 C16 34 22 40 24 46 C28 38 34 36 38 30Z" fill="#15803D"/><path d="M40 30 C52 16 64 20 74 10 C70 22 76 28 70 34 C64 32 58 38 56 46 C52 38 46 36 40 30Z" fill="#166534"/><circle cx="34" cy="34" r="6" fill="#DC2626"/><circle cx="44" cy="35" r="6" fill="#B91C1C"/><circle cx="39" cy="26" r="6" fill="#EF4444"/><circle cx="37" cy="24" r="1.8" fill="#fff" opacity=".7"/></svg>`;
     const garland = `<div class="xm-garland">${Array.from({ length: 11 }, (_, i) => `<i style="--c:${colors[i % 5]};--d:${(i % 4) * .4}s"></i>`).join('')}</div>`;
     document.querySelectorAll('.login-wrap').forEach(w => {
-      w.insertAdjacentHTML('afterbegin', `${stars}<div class="xm-moon"></div>${hills}${snow}<div class="xm-scene l">${xmTree(190)}</div><div class="xm-scene r">${xmSnowman(150)}</div><div class="xm-head"><div class="t">Maligayang Pasko!</div><div class="s">Merry Christmas and a <b>Happy New Year 2027</b> from System Blue Solutions</div></div>`);
+      w.insertAdjacentHTML('afterbegin', `${stars}<div class="xm-moon"></div>${hills}${snow}<div class="xm-scene l">${xmTree(190)}</div><div class="xm-scene r">${xmSnowman(150)}</div>${greetHead()}`);
       const card = w.querySelector('.login'); if (card) card.insertAdjacentHTML('afterbegin', garland + holly);
     });
     const lw = document.getElementById('loginView'); if (lw) fireworks(lw, 0);   // sign-in page: keeps going
