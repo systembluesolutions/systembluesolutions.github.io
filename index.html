@@ -327,6 +327,24 @@
   .holi-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#9A3412;background:linear-gradient(90deg,#FFF7ED,#FEF2F2);border:1px solid #FED7AA;border-radius:999px;padding:4px 10px;white-space:nowrap}
   .holi-banner{margin:-28px -28px 18px;padding:12px 16px;border-radius:20px 20px 0 0;background:linear-gradient(135deg,#0F2557,#1E63E0);color:#fff;font-size:13px;line-height:1.4;display:flex;gap:10px;align-items:center}
   .holi-banner b{color:#FBBF24}
+  .xm-scene{position:fixed;bottom:0;pointer-events:none;z-index:0;line-height:0}
+  .xm-scene.l{left:max(2vw,calc(50% - 470px))} .xm-scene.r{right:max(2vw,calc(50% - 450px))}
+  .login-wrap{position:relative;overflow:hidden;grid-template-columns:minmax(0,420px);justify-content:center} .login-wrap .login{position:relative;z-index:1}
+  .login-wrap .snow{position:fixed;z-index:0}
+  .login-wrap .snow i{background:#BFD3F5;opacity:.9}
+  .xm-ground{position:fixed;left:0;right:0;bottom:0;height:46px;background:radial-gradient(120% 100% at 50% 100%,#fff 60%,rgba(255,255,255,0) 61%);pointer-events:none;z-index:0}
+  .xm-side{display:flex;align-items:flex-end;justify-content:center;gap:6px;padding:14px 12px 0;margin-top:auto;position:relative;z-index:1;line-height:0}
+  .xm-side::after{content:"";position:absolute;left:10px;right:10px;bottom:-4px;height:14px;border-radius:50%;background:rgba(255,255,255,.85)}
+  .xm-side svg{position:relative;z-index:1}
+  .side-foot{position:relative;z-index:1}
+  .xm-side + .side-foot{margin-top:0}
+  .fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  .login-wrap .fw{z-index:0} .fw.top{z-index:60}
+  .xm-orn{animation:twinkle 2.4s ease-in-out infinite}
+  .xm-wave{transform-origin:62px 66px;animation:xmwave 2.6s ease-in-out infinite}
+  @keyframes xmwave{0%,100%{transform:rotate(0)}50%{transform:rotate(-14deg)}}
+  @media (max-width:880px){.xm-scene svg{width:96px!important;height:auto!important}.xm-scene.l{left:6px}.xm-scene.r{right:6px}}
+  @media (prefers-reduced-motion: reduce){.xm-orn,.xm-wave{animation:none}}
   @media (prefers-reduced-motion: reduce){.snow{display:none}.lights i{animation:none}}
   @media (max-width:880px){.holi-pill .hp-text{display:none}}
   .flag{display:inline-block;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.12);flex:none}
@@ -2117,6 +2135,71 @@
   });
   // ---------------- Holiday look (removes itself on Jan 1, 2027, Manila time) ----------------
   const FESTIVE_UNTIL = Date.parse('2027-01-01T00:00:00+08:00');
+  // Christmas tree and snowman drawings (w = width in px)
+  function xmTree(w) {
+    const orn = [[50,40,'#DC2626'],[38,60,'#FBBF24'],[62,64,'#1E63E0'],[48,80,'#F7941D'],[30,92,'#DC2626'],[70,94,'#FBBF24'],[56,104,'#DC2626'],[40,110,'#1E63E0'],[64,120,'#F7941D'],[26,124,'#FBBF24'],[50,128,'#DC2626'],[76,128,'#1E63E0']];
+    return `<svg width="${w}" height="${Math.round(w * 1.55)}" viewBox="0 0 100 155" aria-hidden="true">
+      <rect x="43" y="132" width="14" height="16" rx="2" fill="#7C4A1E"/>
+      <path d="M50 14 L74 52 H62 L84 86 H70 L94 126 Q50 140 6 126 L30 86 H16 L38 52 H26 Z" fill="#15803D"/>
+      <path d="M50 14 L74 52 H62 L84 86 H70 L94 126 Q72 133 50 134 Z" fill="#166534" opacity=".55"/>
+      <path d="M33 58 Q52 68 70 56 M24 92 Q50 104 78 90 M14 124 Q50 138 88 122" fill="none" stroke="#FDE68A" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round"/>
+      ${orn.map(([x, y, c], i) => `<circle class="xm-orn" style="animation-delay:${(i % 5) * .45}s" cx="${x}" cy="${y}" r="3.6" fill="${c}"/><circle cx="${x - 1.2}" cy="${y - 1.2}" r="1" fill="#fff" opacity=".7"/>`).join('')}
+      <path d="M50 2 l3.4 7 7.6 1.1 -5.5 5.3 1.3 7.6 -6.8 -3.6 -6.8 3.6 1.3 -7.6 -5.5 -5.3 7.6 -1.1 z" fill="#FBBF24" stroke="#F59E0B" stroke-width="1"/>
+      <rect x="20" y="140" width="18" height="13" rx="1.5" fill="#DC2626"/><rect x="27.5" y="140" width="3" height="13" fill="#FBBF24"/>
+      <rect x="62" y="143" width="20" height="10" rx="1.5" fill="#1E63E0"/><rect x="70.5" y="143" width="3" height="10" fill="#fff"/>
+    </svg>`;
+  }
+  // Fireworks on a canvas. ms = how long to launch rockets (0 = keep going); the canvas removes itself when done
+  function fireworks(host, ms, cls = '') {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'); cv.className = 'fw ' + cls; host.appendChild(cv);
+    const cx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
+    const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    size(); addEventListener('resize', size);
+    const cols = ['#F7941D', '#FBBF24', '#1E63E0', '#16A34A', '#DC2626', '#EC4899', '#22D3EE', '#ffffff'];
+    const rockets = [], sparks = [], t0 = performance.now(); let next = 0, last = t0;
+    const launch = () => { const W = innerWidth, H = innerHeight;
+      rockets.push({ x: W * (.12 + Math.random() * .76), y: H, vx: (Math.random() - .5) * 60, vy: -(H * (.75 + Math.random() * .35)), ty: H * (.12 + Math.random() * .3), c: cols[Math.random() * cols.length | 0] }); };
+    const burst = r => { const n = 50 + (Math.random() * 30 | 0), c2 = cols[Math.random() * cols.length | 0];
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, sp = 90 + Math.random() * 140;
+        sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, c: i % 3 ? r.c : c2 }); } };
+    const frame = now => {
+      if (!cv.isConnected) return removeEventListener('resize', size);
+      if (host.hidden) { last = now; return setTimeout(() => requestAnimationFrame(frame), 1000); }   // paused while that screen is hidden
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      const going = !ms || now - t0 < ms;
+      if (going && now >= next && !document.hidden) { launch(); next = now + 500 + Math.random() * 900; }
+      cx.clearRect(0, 0, innerWidth, innerHeight);
+      for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i];
+        r.x += r.vx * dt; r.y += r.vy * dt; r.vy += 260 * dt;
+        cx.fillStyle = r.c; cx.globalAlpha = 1; cx.beginPath(); cx.arc(r.x, r.y, 2.2, 0, 7); cx.fill();
+        if (r.y <= r.ty || r.vy >= 0) { burst(r); rockets.splice(i, 1); } }
+      for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97; p.vy = p.vy * .97 + 70 * dt; p.life -= dt * .7;
+        if (p.life <= 0) { sparks.splice(i, 1); continue; }
+        cx.globalAlpha = p.life; cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, 2.3, 0, 7); cx.fill(); }
+      cx.globalAlpha = 1;
+      if (!going && !rockets.length && !sparks.length) { cv.remove(); removeEventListener('resize', size); return; }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+  function xmSnowman(w) {
+    return `<svg width="${w}" height="${Math.round(w * 1.3)}" viewBox="0 0 100 130" aria-hidden="true">
+      <path d="M26 66 L6 50 M10 53 L4 46 M10 53 L3 56" stroke="#7C4A1E" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <g class="xm-wave"><path d="M74 66 L94 48 M90 52 L96 44 M90 52 L98 54" stroke="#7C4A1E" stroke-width="3" stroke-linecap="round" fill="none"/></g>
+      <circle cx="50" cy="100" r="28" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/>
+      <circle cx="50" cy="64" r="20" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/>
+      <circle cx="50" cy="34" r="15" fill="#fff" stroke="#CBD5E1" stroke-width="1.5"/>
+      <circle cx="50" cy="58" r="2.4" fill="#0F172A"/><circle cx="50" cy="68" r="2.4" fill="#0F172A"/><circle cx="50" cy="92" r="2.6" fill="#0F172A"/><circle cx="50" cy="104" r="2.6" fill="#0F172A"/>
+      <circle cx="44.5" cy="31" r="1.9" fill="#0F172A"/><circle cx="55.5" cy="31" r="1.9" fill="#0F172A"/>
+      <path d="M50 35 L63 38 L50 39 Z" fill="#F7941D"/>
+      <path d="M44 41 Q50 45 56 41" stroke="#0F172A" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <circle cx="42" cy="37" r="2.4" fill="#FCA5A5" opacity=".7"/><circle cx="58" cy="37" r="2.4" fill="#FCA5A5" opacity=".7"/>
+      <path d="M34 46 Q50 53 66 46 L66 51 Q50 58 34 51 Z" fill="#DC2626"/><path d="M58 50 L62 66 L55 65 L53 52 Z" fill="#B91C1C"/>
+      <rect x="33" y="19" width="34" height="4" rx="2" fill="#0F2557"/><rect x="38" y="2" width="24" height="18" rx="2" fill="#0F2557"/><rect x="38" y="14" width="24" height="4" fill="#DC2626"/>
+    </svg>`;
+  }
   function festive() {
     if (Date.now() >= FESTIVE_UNTIL) return;
     document.documentElement.classList.add('festive');
@@ -2126,10 +2209,16 @@
     if (top) {
       top.insertAdjacentHTML('beforeend', `<div class="lights">${Array.from({ length: 28 }, (_, i) => `<i style="--c:${colors[i % 5]};--d:${(i % 7) * .3}s"></i>`).join('')}</div>`);
       const right = top.querySelector('.tb-right');
-      if (right) right.insertAdjacentHTML('afterbegin', `<span class="holi-pill" title="Happy holidays from System Blue Solutions">${tree}<span class="hp-text">Happy holidays!</span></span>`);
+      if (right) right.insertAdjacentHTML('afterbegin', `<span class="holi-pill" title="Happy holidays from System Blue Solutions">${tree}${xmSnowman(12)}<span class="hp-text">Happy holidays!</span></span>`);
     }
     const side = document.querySelector('.side');
     if (side) side.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--s:${2 + (i % 3)}px;--t:${9 + (i % 6) * 2}s;--d:-${(i * 1.7) % 14}s;--x:${(i % 2 ? 1 : -1) * (10 + i % 20)}px"></i>`).join('')}</div>`);
+    if (side) { const foot = side.querySelector('.side-foot'); if (foot) foot.insertAdjacentHTML('beforebegin', `<div class="xm-side">${xmTree(64)}${xmSnowman(56)}</div>`); }
+    document.querySelectorAll('.login-wrap').forEach(w => w.insertAdjacentHTML('afterbegin', `<div class="snow">${Array.from({ length: 40 }, (_, i) => `<i style="left:${(i * 29) % 100}%;--s:${3 + (i % 4)}px;--t:${10 + (i % 6) * 2}s;--d:-${(i * 1.3) % 16}s;--x:${(i % 2 ? 1 : -1) * (12 + i % 24)}px"></i>`).join('')}</div><div class="xm-ground"></div><div class="xm-scene l">${xmTree(190)}</div><div class="xm-scene r">${xmSnowman(150)}</div>`));
+    const lw = document.getElementById('loginView'); if (lw) fireworks(lw, 0);   // sign-in page: keeps going
+    const app = document.getElementById('app');   // inside the portal: a short show each time it opens
+    if (app) { let shown = false; const check = () => { const on = !app.hidden; if (on && !shown) fireworks(document.body, 7000, 'top'); shown = on; };
+      new MutationObserver(check).observe(app, { attributes: true, attributeFilter: ['hidden'] }); check(); }
     document.querySelectorAll('.login').forEach(l => l.insertAdjacentHTML('afterbegin', `<div class="holi-banner">${tree.replace('width="14" height="14"', 'width="22" height="22"')}<div><b>Maligayang Pasko at Manigong Bagong Taon!</b><br>Happy holidays from everyone at System Blue Solutions.</div></div>`));
   }
   festive();
