@@ -241,6 +241,7 @@
   .bt.pri:hover{filter:brightness(.95);background:var(--blue)}
   .bt.ok{color:var(--green)} .bt.no{color:var(--red)}
   .bt.xs{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+  .pay-open{height:32px;padding:0 12px;font-weight:700;text-decoration:none;box-shadow:0 2px 8px rgba(30,99,224,.35)} .pay-open:hover{text-decoration:none;color:#fff}
   .bt[disabled]{opacity:.55;pointer-events:none}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
   .seg button{height:36px;padding:0 12px;font-size:13px;font-weight:500;color:#374151;border-right:1px solid var(--line)}
@@ -2015,8 +2016,8 @@
     payees.forEach(sl => sl.warnings.forEach(w => { const k = GROUP(w), n = num(w); (groups[k] = groups[k] || []).push(sl.name.split(' ')[0] + (n ? ` (${n} ${/day/.test(w) ? 'day' : 'log'}${n > 1 ? 's' : ''})` : '')); }));
     const issues = Object.entries(groups);
     const payTo = sl => !sl.payoutDetails ? `<span class="badge early">Missing</span>`
-      : `<span class="paylink"><b>${esc(sl.payoutMethod || 'Link')}</b>${/^https:\/\//.test(sl.payoutDetails)
-          ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" title="${esc(sl.payoutDetails)}">Open</a>` : `<span title="${esc(sl.payoutDetails)}">${esc(sl.payoutDetails)}</span>`}
+      : `<span class="paylink">${/^https:\/\//.test(sl.payoutDetails) ? '' : `<b>${esc(sl.payoutMethod || 'Link')}</b>`}${/^https:\/\//.test(sl.payoutDetails)
+          ? `<a href="${esc(sl.payoutDetails)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(sl.payoutMethod || 'payout')} link: ${esc(sl.payoutDetails)}" class="bt xs pri pay-open">Open ${esc(sl.payoutMethod || 'link')}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>` : `<span title="${esc(sl.payoutDetails)}">${esc(sl.payoutDetails)}</span>`}
           <button class="bt xs" data-copy="${esc(sl.payoutDetails)}" title="Copy">Copy</button></span>`;
     const adj = sl => { const a = sl.adj || {}, x = []; if (a.bonus) x.push('+' + usd(a.bonus)); if (a.reimbursement) x.push('+' + usd(a.reimbursement)); if (a.deduction) x.push('−' + usd(a.deduction)); return x.join(' ') || '—'; };
     const row = sl => `<tr class="${sl.net > 0 ? '' : 'idle'}">
