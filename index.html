@@ -2072,7 +2072,7 @@
     on('prReopen', e => act(e.currentTarget, () => api('adminRunStatus', { runId: run.runId, status: 'Draft' }), 'Reopened as draft'));
     on('prDel', () => confirmBox('Delete this draft pay run?', 'Its calculations and adjustments are removed. Attendance isn’t affected.', 'Delete', async () => {
       await api('adminDeleteRun', { runId: run.runId }); PR.runId = ''; toast('Pay run deleted'); pageRun(); }));
-    on('prRel', () => confirmBox('Release payslips?', `Each of the ${run.slips.length} contractor${run.slips.length === 1 ? '' : 's'} gets their payslip by email, and it appears on their My Payroll page. This doesn’t send money: pay them through Wise or Stripe as usual. This can’t be undone.`, 'Release payslips', async () => {
+    on('prRel', () => confirmBox('Release payslips?', `${(n => `${n} contractor${n === 1 ? '' : 's'} with pay this period get${n === 1 ? 's' : ''} a payslip by email, and it appears on their My Payroll page. Anyone at $0 gets no payslip.`)(run.slips.filter(x => x.net > 0).length)} This doesn’t send money: pay them through Wise or Stripe as usual. This can’t be undone.`, 'Release payslips', async () => {
       const r = await api('adminReleaseRun', { runId: run.runId, link: location.origin + location.pathname });
       toast(`Payslips released · ${r.sent} emailed${r.failed ? ', ' + r.failed + ' failed' : ''}`, 4000); pageRun(); }, false));
     on('prCsv', () => {
